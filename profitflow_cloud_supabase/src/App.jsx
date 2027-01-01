@@ -96,60 +96,56 @@ function App(){
   const [loading,setLoading] = useState(true);
   const [showLanding,setShowLanding] = useState(true);
   const [storeSlug,setStoreSlug] = useState("");
+  const [authError,setAuthError] = useState("");
 
   useEffect(()=>{
     document.title = BRAND;
     const parts = window.location.pathname.split("/").filter(Boolean);
     if(parts[0] === "store" && parts[1]) setStoreSlug(parts[1]);
 
-    supabase.auth.getSession().then(({data})=>{ setSession(data.session); setLoading(false); });
+    supabase.auth.getSession().then(({data,error})=>{ if(error) setAuthError("Unable to check your session. Please retry."); setSession(data?.session||null); setLoading(false); }).catch(()=>{setAuthError("Unable to connect. Please retry.");setLoading(false);});
     const {data:{subscription}} = supabase.auth.onAuthStateChange((_event,session)=>setSession(session));
     return ()=>subscription.unsubscribe();
   },[]);
 
   if(storeSlug) return <PublicStore slug={storeSlug}/>;
   if(loading) return <main className="loading-screen"><p>Loading {BRAND}...</p></main>;
+  if(authError && !session) return <main className="loading-screen"><section className="card"><h2>Connection issue</h2><p>{authError}</p><button onClick={()=>location.reload()}>Try again</button></section></main>;
   if(!session) return showLanding ? <LandingPage onLogin={()=>setShowLanding(false)}/> : <Auth onBack={()=>setShowLanding(true)}/>;
   return <DashboardApp user={session.user}/>;
 }
 
 function LandingPage({onLogin}){
   return (
-    <div className="landing">
-      <nav className="landing-nav">
-        <div className="brand-row"><b className="wordmark">ProfitsPilot</b></div>
-        <button onClick={onLogin}>Login / Start free</button>
+    <div className="landing pp-landing">
+      <nav className="landing-nav"><a className="brand-row brand-link" href="/"><span className="pp-logo"><TrendingUp size={22}/></span><b className="wordmark">ProfitsPilot</b></a>
+        <div className="landing-links"><a href="#features">Features</a><a href="#pricing">Pricing</a></div>
+        <button onClick={onLogin}>Sign in <ArrowRight size={16}/></button>
       </nav>
-
-      <section className="hero">
-        <div>
-          <span className="pill">Built for resellers and small teams</span>
-          <h1>Track profit, inventory, costs, customers, and team activity in one place.</h1>
-          <p>ProfitsPilot gives your business a proper dashboard with inventory automation, reports, analytics, team roles, and upgrade-ready paid plans.</p>
-          <div className="hero-actions">
-            <button onClick={onLogin}>Start free</button>
-            <a href="#pricing">View pricing</a>
-          </div>
+      <section className="hero pp-hero">
+        <div><p className="pp-kicker">Business management for resellers</p>
+          <h1>Know what you sell.<br/>Know what you <em>keep.</em></h1>
+          <p>Manage stock, sales and expenses in one workspace. Understand your margins, stay organised and run your business with confidence.</p>
+          <div className="hero-actions"><button onClick={onLogin}>Get started free <ArrowRight size={17}/></button><a href="#features">Explore features</a></div>
+          <p className="pp-note">Free plan available · Built for individuals and teams</p>
         </div>
-        <div className="hero-card">
-          <h3>Today</h3>
-          <div className="mini-stat"><span>Revenue</span><b>£1,240.00</b></div>
-          <div className="mini-stat"><span>Profit</span><b>£392.50</b></div>
-          <div className="mini-stat"><span>Running Low</span><b>3 items</b></div>
+        <div className="pp-preview" aria-label="Illustrative dashboard example">
+          <div className="pp-preview-head"><span className="pp-logo"><TrendingUp size={18}/></span><div><strong>Business overview</strong><small>Example dashboard</small></div><span className="pp-demo">Sample data</span></div>
+          <div className="pp-preview-stats"><div><small>Revenue</small><strong>£1,240.00</strong></div><div><small>Profit</small><strong>£392.50</strong></div></div>
+          <div className="pp-preview-chart"><div><b>Weekly sales</b><small>Illustrative figures</small></div><div className="pp-bars">{[35,58,43,80,60,92,73].map((v,i)=><div key={i}><span style={{height:v+"%"}}/><small>{["M","T","W","T","F","S","S"][i]}</small></div>)}</div></div>
+          <div className="pp-preview-stock"><Boxes size={19}/><div><strong>Inventory</strong><small>3 products running low</small></div></div>
         </div>
       </section>
-
-      <section className="landing-grid">
-        <Feature icon={<Boxes/>} title="Inventory automation" text="Inventory updates automatically when you add a sale."/>
-        <Feature icon={<Users/>} title="Team roles" text="Owner, Admin, Staff, and Viewer permissions."/>
-        <Feature icon={<TrendingUp/>} title="Analytics" text="Best sellers, margins, revenue, and profit insights."/>
-        <Feature icon={<FileText/>} title="Reports" text="Export CSV and print monthly PDF reports."/>
+      <section id="features" className="pp-feature-section"><div className="pp-section-intro"><h2>Everything you need to run your business.</h2><p>Spend less time juggling spreadsheets.</p></div>
+        <div className="landing-grid">
+          <Feature icon={<Boxes/>} title="Inventory" text="Track stock, product costs and selling prices. Record sales and update inventory."/>
+          <Feature icon={<ShoppingCart/>} title="Sales & expenses" text="Keep orders, fees and business costs in one place."/>
+          <Feature icon={<TrendingUp/>} title="Profit insights" text="Review your revenue, margins and sales performance."/>
+          <Feature icon={<Users/>} title="Team workspace" text="Manage access with owner, admin, staff and viewer roles."/>
+        </div>
       </section>
-
-      <section id="pricing" className="pricing-section">
-        <h2>Pricing</h2>
-        <PricingCards publicMode/>
-      </section>
+      <section id="pricing" className="pricing-section"><div className="pp-section-intro"><h2>Choose the right plan.</h2><p>Start free and upgrade when your business needs more.</p></div><PricingCards publicMode onFree={onLogin} onPro={onLogin} onBusiness={onLogin}/></section>
+      <footer className="pp-footer"><b>ProfitsPilot</b><span>Business management for independent sellers.</span><button className="secondary" onClick={onLogin}>Open workspace</button></footer>
     </div>
   );
 }
@@ -161,6 +157,7 @@ function Auth({onBack}){
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
   const [showPassword,setShowPassword] = useState(false);
+  const [busy,setBusy] = useState(false);
   const [msg,setMsg] = useState("");
   const [err,setErr] = useState("");
 
@@ -170,15 +167,18 @@ function Auth({onBack}){
       setErr("Enter an email and a password with at least 6 characters.");
       return;
     }
-    const {error} = await supabase.auth.signUp({email:email.trim(),password});
-    if(error) setErr(error.message);
-    else setMsg("Account created. Check your email if confirmation is required.");
+    setBusy(true);
+    try { const {error} = await supabase.auth.signUp({email:email.trim(),password});
+      if(error) setErr(error.message); else setMsg("Account created. Check your email if confirmation is required.");
+    } catch { setErr("Could not connect. Try again."); } finally { setBusy(false); }
   }
 
   async function signIn(){
     setErr(""); setMsg("");
-    const {error} = await supabase.auth.signInWithPassword({email:email.trim(),password});
-    if(error) setErr(error.message);
+    if(!email.trim() || !password){setErr("Enter your email and password.");return;}
+    setBusy(true);
+    try { const {error} = await supabase.auth.signInWithPassword({email:email.trim(),password}); if(error) setErr(error.message); }
+    catch {setErr("Could not connect. Try again.");} finally {setBusy(false);}
   }
 
   return (
@@ -199,22 +199,22 @@ function Auth({onBack}){
         {err && <p className="error">{err}</p>}
         {msg && <p className="success">{msg}</p>}
 
-        <div className="auth-form">
-          <label>Email Address</label>
-          <input placeholder="you@example.com" value={email} onChange={e=>setEmail(e.target.value)} />
+        <form className="auth-form" onSubmit={e=>{e.preventDefault();if(!busy)(mode==="login"?signIn():signUp());}}>
+          <label htmlFor="auth-email">Email address</label>
+          <input id="auth-email" type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={e=>setEmail(e.target.value)} />
 
-          <label>Password</label>
+          <label htmlFor="auth-password">Password</label>
           <div className="password-field">
-            <input placeholder="Your password" type={showPassword ? "text" : "password"} value={password} onChange={e=>setPassword(e.target.value)} />
-            <button type="button" className="icon-button" onClick={()=>setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={16}/> : <Eye size={16}/>}</button>
+            <input id="auth-password" autoComplete={mode==="login"?"current-password":"new-password"} required placeholder="Your password" type={showPassword ? "text" : "password"} value={password} onChange={e=>setPassword(e.target.value)} />
+            <button type="button" className="icon-button" aria-label={showPassword?"Hide password":"Show password"} onClick={()=>setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={16}/> : <Eye size={16}/>}</button>
           </div>
 
           {mode === "login" ? (
-            <button className="wide-button" onClick={signIn}>Sign In</button>
+            <button type="submit" className="wide-button" disabled={busy}>{busy?"Signing in…":"Sign in"}</button>
           ) : (
-            <button className="wide-button" onClick={signUp}>Create Account</button>
+            <button type="submit" className="wide-button" disabled={busy}>{busy?"Creating account…":"Create account"}</button>
           )}
-        </div>
+        </form>
 
         <p className="auth-small">{mode === "login" ? "New to ProfitsPilot?" : "Already have an account?"} <button onClick={()=>setMode(mode==="login" ? "signup" : "login")}>{mode === "login" ? "Create an account" : "Sign in"}</button></p>
       </section>
@@ -305,7 +305,11 @@ function generateAdvancedForecast(orders,costs){
 }
 
 function DashboardApp({user}){
-  const [page,setPage] = useState("dashboard");
+  const [page,setPageState] = useState("dashboard");
+  const [mobileMenu,setMobileMenu] = useState(false);
+  const [needsBusiness,setNeedsBusiness] = useState(false);
+  const [loadWarning,setLoadWarning] = useState("");
+  function setPage(next){setPageState(next);setMobileMenu(false);smoothScrollTop();}
   const [products,setProducts] = useState([]);
   const [orders,setOrders] = useState([]);
   const [costs,setCosts] = useState([]);
@@ -349,13 +353,13 @@ function DashboardApp({user}){
   }
 
   async function loadData(){
-    setLoading(true); setError("");
+    setLoading(true); setError(""); setNeedsBusiness(false); setLoadWarning("");
     await acceptInviteFromUrl();
 
     const membership = await supabase.from("business_members").select("business_id,role").eq("user_id",user.id).limit(1).maybeSingle();
     if(membership.error){ setError("Could not load your business membership."); setLoading(false); return; }
     if(!membership.data?.business_id){
-      setBusiness(null); setProducts([]); setOrders([]); setCosts([]); setCustomers([]); setActivity([]);
+      setNeedsBusiness(true); setBusiness(null); setProducts([]); setOrders([]); setCosts([]); setCustomers([]); setActivity([]);
       setError("You are not part of a business yet. Create your own business to start using ProfitsPilot.");
       setLoading(false); return;
     }
@@ -364,7 +368,7 @@ function DashboardApp({user}){
 
     const b = await supabase.from("businesses").select("id,name,currency,logo_url,description,plan,slug").eq("id",membership.data.business_id).maybeSingle();
     if(b.error){ setError("Could not load your business."); setLoading(false); return; }
-    if(!b.data){ setBusiness(null); setError("Business not found. Create a new business to continue."); setLoading(false); return; }
+    if(!b.data){ setBusiness(null); setError("Your business could not be found. Please retry or contact support."); setLoading(false); return; }
 
     setBusiness(b.data);
     const [p,o,c,cu,sup,inv,pr,payset,conn,recur,move,bak,a] = await Promise.all([
@@ -384,11 +388,13 @@ function DashboardApp({user}){
     ]);
 
     if(p.error) console.error(p.error); if(o.error) console.error(o.error); if(c.error) console.error(c.error); if(cu.error) console.error(cu.error); if(sup.error) console.error(sup.error); if(inv.error) console.error(inv.error); if(pr.error) console.error(pr.error); if(payset.error) console.error(payset.error); if(conn.error) console.error(conn.error); if(recur.error) console.error(recur.error); if(move.error) console.error(move.error); if(bak.error) console.error(bak.error); if(a.error) console.error(a.error);
+    if(p.error||o.error||c.error){setError("Could not load your business records. Your saved data has not been changed. Please retry.");setLoading(false);return;}
+    if([cu,sup,inv,pr,payset,conn,recur,move,bak,a].some(result=>result.error)) setLoadWarning("Some additional records could not be loaded. Retry before editing affected sections.");
     setProducts(p.data||[]); setOrders(o.data||[]); setCosts(c.data||[]); setCustomers(cu.data||[]); setSuppliers(sup.data||[]); setInvoices(inv.data||[]); setPaymentRequests(pr.data||[]); setPaymentSettings(payset.data||null); setIntegrationConnections(conn.data||[]); setRecurringExpenses(recur.data||[]); setStockMovements(move.data||[]); setBackups(bak.data||[]); setActivity(a.data||[]);
     setLoading(false);
   }
 
-  useEffect(()=>{ loadData(); },[]);
+  useEffect(()=>{ loadData().catch(()=>{setError("Connection interrupted. Your saved records have not been changed.");setLoading(false);}); },[user.id]);
 
   const stats = useMemo(()=>{
     const revenue = orders.reduce((s,o)=>s+Number(o.sale_price||0),0);
@@ -417,43 +423,51 @@ function DashboardApp({user}){
   async function signOut(){ await supabase.auth.signOut(); }
 
   return (
-    <div className="app">
+    <div className="app pp-app">
       <ToastStack toasts={toasts}/>
-      <aside>
+      {mobileMenu&&<button className="pp-scrim" aria-label="Close navigation" onClick={()=>setMobileMenu(false)}/>}
+      <aside className={mobileMenu?"pp-sidebar open":"pp-sidebar"}>
+        <div className="pp-sidebar-brand"><span className="pp-logo"><TrendingUp size={20}/></span><b>ProfitsPilot</b><button className="pp-drawer-close" aria-label="Close menu" onClick={()=>setMobileMenu(false)}><X size={19}/></button></div>
         <div className="business-profile">
           {business?.logo_url ? <img className="business-logo" src={business.logo_url} alt={business.name}/> : <div className="business-logo-fallback">{initials(business?.name || "ProfitsPilot")}</div>}
           <div><h1>{business ? business.name : "ProfitsPilot"}</h1><p className="role-badge">Role: {myRole ? titleCase(myRole) : user.email}</p><small className="plan-badge">{isFounder ? "Founder Access" : plan.label}</small></div>
         </div>
+        <div className="pp-nav-label">Workspace</div>
         <Nav page={page} setPage={setPage} id="dashboard" icon={<Home/>} label="Dashboard"/>
-        <Nav page={page} setPage={setPage} id="orders" icon={<ShoppingCart/>} label="Sales / Orders"/>
+        <Nav page={page} setPage={setPage} id="orders" icon={<ShoppingCart/>} label="Sales"/>
         <Nav page={page} setPage={setPage} id="costs" icon={<Receipt/>} label="Costs"/>
         <Nav page={page} setPage={setPage} id="recurring" icon={<CalendarClock/>} label="Recurring"/>
         <Nav page={page} setPage={setPage} id="products" icon={<Boxes/>} label="Inventory"/>
+        <div className="pp-nav-label">Relationships</div>
         <Nav page={page} setPage={setPage} id="customers" icon={<Users/>} label="Customers"/>
         <Nav page={page} setPage={setPage} id="suppliers" icon={<Truck/>} label="Suppliers"/>
         <Nav page={page} setPage={setPage} id="invoices" icon={<FileSignature/>} label="Invoices"/>
+        <div className="pp-nav-label">Insights & tools</div>
         <Nav page={page} setPage={setPage} id="analytics" icon={<TrendingUp/>} label="Analytics"/>
         <Nav page={page} setPage={setPage} id="reports" icon={<BarChart3/>} label="Reports"/>
         <Nav page={page} setPage={setPage} id="catalogue" icon={<Store/>} label="Catalogue"/>
         <Nav page={page} setPage={setPage} id="integrations" icon={<PlugZap/>} label="Integrations"/>
-<Nav page={page} setPage={setPage} id="billing" icon={<Crown/>} label="Billing"/>
+        <div className="pp-nav-label">Manage</div>
+        <Nav page={page} setPage={setPage} id="billing" icon={<Crown/>} label="Billing"/>
         {isFounder && <Nav page={page} setPage={setPage} id="adminPayments" icon={<WalletCards/>} label="Admin Payments"/>}
         {isFounder && <Nav page={page} setPage={setPage} id="founder" icon={<ShieldCheck/>} label="Founder"/>}
         <Nav page={page} setPage={setPage} id="team" icon={<Users/>} label="Team"/>
+        <Nav page={page} setPage={setPage} id="settings" icon={<Settings/>} label="Settings"/>
 <button className="nav theme-toggle" onClick={()=>setTheme(theme==="dark" ? "light" : "dark")}>{theme==="dark" ? <Sun/> : <Moon/>}{theme==="dark" ? "Light mode" : "Dark mode"}</button>
         <button className="secondary signout" onClick={signOut}><LogOut size={16}/> Sign out</button>
       </aside>
 
-      <MobileNav page={page} setPage={setPage}/>
+      <MobileNav page={page} setPage={setPage} onMenu={()=>setMobileMenu(v=>!v)}/>
 
       <main>
           <AppTopBar page={page} setPage={setPage} business={business} plan={plan} isFounder={isFounder} theme={theme} setTheme={setTheme}/>
-        {loading ? <p>Loading your data...</p> : error ? <CreateBusiness user={user} reload={loadData} message={error}/> : <>
-          {page==="dashboard" && <HomePage stats={stats} chartData={chartData} platformData={platformData} products={products} activity={activity} business={business} plan={plan} orders={orders} costs={costs}/>}
+        {loadWarning&&<p role="alert" className="pp-load-warning">{loadWarning} <button className="secondary" onClick={loadData}>Retry</button></p>}
+        {loading ? <p>Loading your data...</p> : error ? (needsBusiness?<CreateBusiness user={user} reload={loadData} message={error}/>:<section className="card" role="alert"><h2>Unable to load workspace</h2><p>{error}</p><button onClick={loadData}><RefreshCcw size={16}/> Retry</button></section>) : <>
+          {page==="dashboard" && <HomePage stats={stats} chartData={chartData} platformData={platformData} products={products} activity={activity} business={business} plan={plan} orders={orders} costs={costs} setPage={setPage} myRole={myRole}/>}
           {page==="orders" && <Orders user={user} business={business} myRole={myRole} orders={orders} products={products} customers={customers} reload={loadData} writeActivity={writeActivity} notify={notify} plan={plan}/>}
           {page==="costs" && <Costs user={user} business={business} myRole={myRole} costs={costs} reload={loadData} writeActivity={writeActivity} notify={notify}/>}
           {page==="recurring" && <RecurringExpenses user={user} business={business} myRole={myRole} recurringExpenses={recurringExpenses} reload={loadData} writeActivity={writeActivity} notify={notify}/>} 
-          {page==="products" && <Products user={user} business={business} myRole={myRole} products={products} reload={loadData} writeActivity={writeActivity} notify={notify} plan={plan}/>}
+          {page==="products" && <Products user={user} business={business} myRole={myRole} products={products} stockMovements={stockMovements} reload={loadData} writeActivity={writeActivity} notify={notify} plan={plan}/>}
           {page==="customers" && <Customers user={user} business={business} myRole={myRole} customers={customers} orders={orders} reload={loadData} writeActivity={writeActivity} notify={notify} plan={plan}/>}
           {page==="suppliers" && <Suppliers user={user} business={business} myRole={myRole} suppliers={suppliers} reload={loadData} writeActivity={writeActivity} notify={notify}/>} 
           {page==="invoices" && <Invoices user={user} business={business} myRole={myRole} invoices={invoices} orders={orders} customers={customers} products={products} reload={loadData} writeActivity={writeActivity} notify={notify} plan={plan} setPage={setPage}/>} 
@@ -493,15 +507,16 @@ function AppTopBar({page,setPage,business,plan,isFounder,theme,setTheme}){
   );
 }
 
-function MobileNav({page,setPage}){ const items=[["dashboard",<Home/>,"Home"],["orders",<ShoppingCart/>,"Sales"],["products",<Boxes/>,"Inventory"],["analytics",<TrendingUp/>,"Stats"],["billing",<Crown/>,"Pro"]]; return <nav className="mobile-nav">{items.map(([id,icon,label])=><button key={id} className={page===id?"active":""} onClick={()=>setPage(id)}>{icon}<span>{label}</span></button>)}</nav>; }
+function MobileNav({page,setPage,onMenu}){ const items=[["dashboard",<Home/>,"Home"],["orders",<ShoppingCart/>,"Sales"],["products",<Boxes/>,"Stock"],["costs",<Receipt/>,"Costs"]]; return <nav className="mobile-nav" aria-label="Mobile navigation">{items.map(([id,icon,label])=><button key={id} aria-current={page===id?"page":undefined} className={page===id?"active":""} onClick={()=>setPage(id)}>{icon}<span>{label}</span></button>)}<button onClick={onMenu} aria-label="All pages"><Menu/><span>More</span></button></nav>; }
+
 function ToastStack({toasts}){ return <div className="toast-stack">{toasts.map(t=><div key={t.id} className={`toast ${t.type}`}>{t.message}</div>)}</div>; }
-function Nav({page,setPage,id,icon,label}){ return <button className={page===id?"nav active":"nav"} onClick={()=>setPage(id)}>{icon}{label}</button>; }
+function Nav({page,setPage,id,icon,label}){ return <button className={page===id?"nav active":"nav"} aria-current={page===id?"page":undefined} onClick={()=>setPage(id)}>{icon}{label}</button>; }
 function Header({title,note}){ return <header><h1>{title}</h1><p>{note}</p></header>; }
 function Stat({label,value,trend}){ return <section className="stat"><div className="stat-top"><span>{label}</span><TrendingUp size={18}/></div><strong>{value}</strong>{trend&&<small>{trend}</small>}</section>; }
 
 function CreateBusiness({user,reload,message}){ const [name,setName]=useState(""),[err,setErr]=useState(""); async function createBusiness(){ setErr(""); if(!name.trim()){setErr("Enter a business name.");return;} const result=await supabase.rpc("create_business_for_current_user",{business_name:name.trim()}); if(result.error){setErr(result.error.message);return;} setName(""); reload(); } return <section className="card"><h2>Create your own business</h2><p>{message||"You are not currently part of a business."}</p>{err&&<p className="error">{err}</p>}<div className="form"><input placeholder="Business name" value={name} onChange={e=>setName(e.target.value)}/><button onClick={createBusiness}>Create business</button></div></section>; }
 
-function HomePage({stats,chartData,platformData,products,activity,business,plan,orders,costs}){
+function HomePage({stats,chartData,platformData,products,activity,business,plan,orders,costs,setPage,myRole}){
   const alerts = [
     ...stats.outOfStock.map(p=>({level:"critical",type:"Unavailable",name:p.name,detail:"Replenish or hide this item from your catalogue."})),
     ...stats.lowStock.map(p=>({level:"warning",type:"Low Quantity",name:p.name,detail:`Only ${p.stock} remaining.`}))
@@ -512,23 +527,11 @@ function HomePage({stats,chartData,platformData,products,activity,business,plan,
 
   return (
     <>
-      <section className="executive-hero production-hero">
-        <div>
-          <p className="eyebrow">ProfitsPilot Command Centre</p>
-          <h1>{business?.name || "Business"} Overview</h1>
-          <p>Revenue, profitability, inventory position, sales channels, and AI guidance in one production-ready dashboard.</p>
-          <div className="hero-inline-metrics">
-            <span>Today: <b>{money(todayRevenue,business.currency)}</b></span>
-            <span>This Month: <b>{money(monthRevenue,business.currency)}</b></span>
-            <span>Orders: <b>{stats.totalOrders}</b></span>
-          </div>
-        </div>
-        <div className="executive-actions">
-          <span><ShieldCheck size={16}/> Secure Workspace</span>
-          <span><Rocket size={16}/> Ready To Scale</span>
-        </div>
+      <section className="pp-overview-heading">
+        <div><p className="pp-kicker">{new Date().toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"})}</p><h1>Overview</h1><p>Here’s how {business?.name || "your business"} is performing.</p></div>
+        {canAddRole(myRole)&&<div className="pp-quick-actions"><button className="secondary" onClick={()=>setPage("products")}><Boxes size={17}/> Add product</button><button onClick={()=>setPage("orders")}><Plus size={17}/> Record sale</button></div>}
       </section>
-
+      <div className="pp-period"><span>All-time business totals</span><span>{stats.totalOrders} recorded orders</span></div>
       <div className="grid kpi-grid">
         <Stat label="Revenue" value={money(stats.revenue,business.currency)} trend="Total sales recorded"/>
         <Stat label="Net Profit" value={money(stats.profit,business.currency)} trend={`${stats.margin.toFixed(1)}% margin`}/>
@@ -539,8 +542,8 @@ function HomePage({stats,chartData,platformData,products,activity,business,plan,
       <section className="professional-alerts card">
         <div className="section-head">
           <div>
-            <h2>Inventory Monitor</h2>
-            <p>Professional alerts for items that need attention.</p>
+            <h2>Inventory alerts</h2>
+            <p>Products that need attention.</p>
           </div>
           <span className={alerts.length ? "risk-pill warning" : "risk-pill safe"}>{alerts.length ? `${alerts.length} alert${alerts.length>1?"s":""}` : "All clear"}</span>
         </div>
@@ -558,27 +561,27 @@ function HomePage({stats,chartData,platformData,products,activity,business,plan,
 
       <div className="dashboard-split">
         <section className="card chart-card">
-          <div className="section-head"><h2>Profit Trend</h2><span className="mini-label">Live</span></div>
-          <ResponsiveContainer width="100%" height={300}>
+          <div className="section-head"><h2>Profit Trend</h2><span className="mini-label">Recorded activity</span></div>
+          {chartData.length===0?<div className="pp-empty"><TrendingUp size={30}/><b>No sales or costs recorded yet</b><span>Record your first transaction to see trends.</span><button className="secondary" onClick={()=>setPage("orders")}>View sales</button></div>:<ResponsiveContainer width="100%" height={260}>
             <LineChart data={chartData}>
               <XAxis dataKey="date"/>
               <YAxis/>
               <Tooltip formatter={v=>money(v,business.currency)}/>
-              <Line type="monotone" dataKey="profit" strokeWidth={3}/>
+              <Line type="monotone" dataKey="profit" stroke="#127c65" strokeWidth={3}/>
             </LineChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer>}
         </section>
 
         <section className="card chart-card">
           <div className="section-head"><h2>Sales Channels</h2><span className="mini-label">Platforms</span></div>
-          <ResponsiveContainer width="100%" height={300}>
+          {platformData.length===0?<div className="pp-empty"><BarChart3 size={30}/><b>No sales channels yet</b><span>Channels appear when you record sales.</span></div>:<ResponsiveContainer width="100%" height={260}>
             <BarChart data={platformData}>
               <XAxis dataKey="platform"/>
               <YAxis/>
               <Tooltip formatter={v=>money(v,business.currency)}/>
-              <Bar dataKey="revenue"/>
+              <Bar dataKey="revenue" fill="#127c65" radius={[5,5,0,0]}/>
             </BarChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer>}
         </section>
       </div>
 
@@ -683,6 +686,7 @@ function Orders({user,business,myRole,orders,products,customers,reload,writeActi
   async function save(){
     if(!business||!canAdd) return;
     const qtySold=Number(f.quantity||1);
+    if(!f.product.trim()||!f.order_date||!Number.isInteger(qtySold)||qtySold<1||f.sale_price===""||![f.sale_price,f.fees,f.shipping].every(v=>Number.isFinite(Number(v))&&Number(v)>=0)){notify("Enter a product, valid quantity and non-negative sale price, fees and shipping.","error");return;}
     const selectedProduct=products.find(p=>p.name===f.product);
     if(!editing&&selectedProduct&&qtySold>Number(selectedProduct.stock||0)){notify("Not enough inventory available.","error");return;}
 
@@ -708,7 +712,7 @@ function Orders({user,business,myRole,orders,products,customers,reload,writeActi
     resetForm(); reload();
   }
 
-  async function del(id){ if(!canDelete)return; await supabase.from("orders").delete().eq("id",id); await writeActivity("Deleted order",`Order ${id} was deleted`); notify("Order deleted."); reload(); }
+  async function del(id){ if(!canDelete)return; if(!window.confirm("Delete this record? This cannot be undone."))return; const result=await supabase.from("orders").delete().eq("id",id).eq("business_id",business.id); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Deleted order",`Order ${id} was deleted`); notify("Order deleted."); reload(); }
 
   return <><Header title="Sales / Orders" note={canAdd?"Add sales, customers, and automatically update inventory.":"Read-only access."}/>
     {canAdd&&<section className="card form"><input type="date" value={f.order_date} onChange={e=>setF({...f,order_date:e.target.value})}/><select value={f.product} onChange={e=>setF({...f,product:e.target.value})}><option value="">Product</option>{products.map(p=><option key={p.id} value={p.name}>{p.name} — Inventory: {p.stock}</option>)}</select><input placeholder="Platform" value={f.platform} onChange={e=>setF({...f,platform:e.target.value})}/><input type="number" placeholder="Qty" value={f.quantity} onChange={e=>setF({...f,quantity:e.target.value})}/><input type="number" placeholder="Sale price" value={f.sale_price} onChange={e=>setF({...f,sale_price:e.target.value})}/><input type="number" placeholder="Fees" value={f.fees} onChange={e=>setF({...f,fees:e.target.value})}/><input type="number" placeholder="Shipping" value={f.shipping} onChange={e=>setF({...f,shipping:e.target.value})}/>{plan.customers&&<><input placeholder="Customer name" value={f.customer_name} onChange={e=>setF({...f,customer_name:e.target.value})}/><input placeholder="Customer email" value={f.customer_email} onChange={e=>setF({...f,customer_email:e.target.value})}/></>}<button onClick={save}><PlusCircle size={16}/>{editing?"Save order":"Add sale"}</button>{editing&&<button className="secondary" onClick={resetForm}>Cancel edit</button>}</section>}
@@ -721,8 +725,8 @@ function Costs({user,business,myRole,costs,reload,writeActivity,notify}){
   const canAdd=canAddRole(myRole),canDelete=canDeleteRole(myRole),canEdit=canAddRole(myRole);
   function startEdit(row){setEditing(row.id);setF({cost_date:row.cost_date||today(),website:row.website||"",category:row.category||"",description:row.description||"",amount:row.amount||""});}
   function resetForm(){setEditing(null);setF({cost_date:today(),website:"",category:"",description:"",amount:""});}
-  async function save(){ if(!business||!canAdd)return; const costData={...f,amount:f.amount===""?0:Number(f.amount)}; if(editing){const result=await supabase.from("costs").update(costData).eq("id",editing); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Updated cost",`${f.description||f.category||"Cost"} was edited`); notify("Cost updated.");} else {const result=await supabase.from("costs").insert({...costData,user_id:user.id,business_id:business.id}); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Added cost",`${f.description||f.category||"Cost"}: ${money(f.amount,business.currency)}`); notify("Cost added.");} resetForm();reload();}
-  async function del(id){if(!canDelete)return; await supabase.from("costs").delete().eq("id",id); await writeActivity("Deleted cost",`Cost ${id} was deleted`); notify("Cost deleted."); reload();}
+  async function save(){ if(!business||!canAdd)return; if(!f.cost_date||!f.description.trim()||f.amount===""||!Number.isFinite(Number(f.amount))||Number(f.amount)<0){notify("Enter a description, date and valid non-negative amount.","error");return;} const costData={...f,amount:Number(f.amount)}; if(editing){const result=await supabase.from("costs").update(costData).eq("id",editing); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Updated cost",`${f.description||f.category||"Cost"} was edited`); notify("Cost updated.");} else {const result=await supabase.from("costs").insert({...costData,user_id:user.id,business_id:business.id}); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Added cost",`${f.description||f.category||"Cost"}: ${money(f.amount,business.currency)}`); notify("Cost added.");} resetForm();reload();}
+  async function del(id){if(!canDelete)return; if(!window.confirm("Delete this record? This cannot be undone."))return; const result=await supabase.from("costs").delete().eq("id",id).eq("business_id",business.id); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Deleted cost",`Cost ${id} was deleted`); notify("Cost deleted."); reload();}
   return <><Header title="Costs" note={canAdd?"Track purchases, postage, packaging, ads, and website costs.":"Read-only access."}/>{canAdd&&<section className="card form"><input type="date" value={f.cost_date} onChange={e=>setF({...f,cost_date:e.target.value})}/><input placeholder="Website" value={f.website} onChange={e=>setF({...f,website:e.target.value})}/><input placeholder="Category" value={f.category} onChange={e=>setF({...f,category:e.target.value})}/><input placeholder="Description" value={f.description} onChange={e=>setF({...f,description:e.target.value})}/><input type="number" placeholder="Amount" value={f.amount} onChange={e=>setF({...f,amount:e.target.value})}/><button onClick={save}><PlusCircle size={16}/>{editing?"Save cost":"Add cost"}</button>{editing&&<button className="secondary" onClick={resetForm}>Cancel edit</button>}</section>}<EditableTable rows={costs} cols={["cost_date","website","category","description","amount"]} onEdit={canEdit?startEdit:null} onDelete={canDelete?del:null}/></>;
 }
 
@@ -738,7 +742,6 @@ function Products({user,business,myRole,products,stockMovements,reload,writeActi
   async function scanWithCamera(){
     if(!("BarcodeDetector" in window)){
       notify("Camera barcode detection is not supported on this browser. Use typed barcode instead.","error");
-      startBarcodeScan();
       return;
     }
     try{
@@ -777,8 +780,8 @@ function Products({user,business,myRole,products,stockMovements,reload,writeActi
   function startEdit(row){setEditing(row.id);setImageFile(null);setF({name:row.name||"",sku:row.sku||"",stock:row.stock||"",buy_price:row.buy_price||"",sell_price:row.sell_price||"",supplier:row.supplier||"",image_url:row.image_url||""});}
   function resetForm(){setEditing(null);setImageFile(null);setF({name:"",sku:"",stock:"",buy_price:"",sell_price:"",supplier:"",image_url:""});}
   async function uploadImage(){ if(!imageFile)return f.image_url; const safeName=imageFile.name.replace(/[^a-zA-Z0-9.-]/g,"_"); const filePath=`${business.id}/${Date.now()}-${safeName}`; const up=await supabase.storage.from("product-images").upload(filePath,imageFile); if(up.error){notify(up.error.message,"error");return f.image_url;} return supabase.storage.from("product-images").getPublicUrl(filePath).data.publicUrl; }
-  async function save(){ if(!business||!canAdd)return; if(!editing && products.length>=plan.maxProducts){notify(`Your ${plan.label} plan product limit has been reached.`,"error");return;} const finalImageUrl=await uploadImage(); const productData={...f,stock:f.stock===""?0:Number(f.stock),buy_price:f.buy_price===""?0:Number(f.buy_price),sell_price:f.sell_price===""?0:Number(f.sell_price),image_url:finalImageUrl}; if(editing){const result=await supabase.from("products").update(productData).eq("id",editing); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Updated product",`${f.name||"Product"} was edited`); notify("Product updated.");} else {const result=await supabase.from("products").insert({...productData,user_id:user.id,business_id:business.id}); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Added product",`${f.name||"Product"} added to inventory`); notify("Product added.");} resetForm();reload(); }
-  async function del(id){if(!canDelete)return; await supabase.from("products").delete().eq("id",id); await writeActivity("Deleted product",`Product ${id} was deleted`); notify("Product deleted."); reload();}
+  async function save(){ if(!business||!canAdd)return; if(!editing && products.length>=plan.maxProducts){notify(`Your ${plan.label} plan product limit has been reached.`,"error");return;} if(!f.name.trim()||![f.stock,f.buy_price,f.sell_price].every(v=>Number.isFinite(Number(v))&&Number(v)>=0)||!Number.isInteger(Number(f.stock))){notify("Enter a product name, whole stock quantity and valid prices.","error");return;} const finalImageUrl=await uploadImage(); const productData={...f,stock:f.stock===""?0:Number(f.stock),buy_price:f.buy_price===""?0:Number(f.buy_price),sell_price:f.sell_price===""?0:Number(f.sell_price),image_url:finalImageUrl}; if(editing){const result=await supabase.from("products").update(productData).eq("id",editing); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Updated product",`${f.name||"Product"} was edited`); notify("Product updated.");} else {const result=await supabase.from("products").insert({...productData,user_id:user.id,business_id:business.id}); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Added product",`${f.name||"Product"} added to inventory`); notify("Product added.");} resetForm();reload(); }
+  async function del(id){if(!canDelete)return; if(!window.confirm("Delete this record? This cannot be undone."))return; const result=await supabase.from("products").delete().eq("id",id).eq("business_id",business.id); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Deleted product",`Product ${id} was deleted`); notify("Product deleted."); reload();}
   async function adjustStock(product,amount){ if(!canEdit)return; const nextStock=Math.max(0,Number(product.stock||0)+amount); const result=await supabase.from("products").update({stock:nextStock}).eq("id",product.id); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Updated Inventory",`${product.name} inventory changed to ${nextStock}`); notify("Inventory updated."); reload();}
   return <><Header title="Inventory" note={canAdd?"Add products, upload photos, scan/search SKUs, and adjust inventory quickly.":"Read-only access."}/>{canAdd&&<section className="card form"><input placeholder="Product name" value={f.name} onChange={e=>setF({...f,name:e.target.value})}/><input placeholder="SKU / Barcode" value={f.sku} onChange={e=>setF({...f,sku:e.target.value})}/><input type="number" placeholder="Quantity" value={f.stock} onChange={e=>setF({...f,stock:e.target.value})}/><input type="number" placeholder="Buy price" value={f.buy_price} onChange={e=>setF({...f,buy_price:e.target.value})}/><input type="number" placeholder="Sell price" value={f.sell_price} onChange={e=>setF({...f,sell_price:e.target.value})}/><input placeholder="Supplier" value={f.supplier} onChange={e=>setF({...f,supplier:e.target.value})}/><input type="file" accept="image/*" onChange={e=>setImageFile(e.target.files?.[0]||null)}/>{imageFile&&<p>Selected image: {imageFile.name}</p>}<button onClick={save}><PlusCircle size={16}/>{editing?"Save product":"Add product"}</button>{editing&&<button className="secondary" onClick={resetForm}>Cancel edit</button>}</section>}<section className="table-toolbar"><div className="searchbox"><Search size={16}/><input placeholder="Search products, SKU, supplier..." value={search} onChange={e=>setSearch(e.target.value)}/></div><div className="searchbox"><PackageSearch size={16}/><input placeholder="Quick SKU/barcode lookup..." value={quickSku} onChange={e=>setQuickSku(e.target.value)}/></div></section>{cameraOpen && <section className="card camera-card"><h2>Scan Barcode</h2><video id="barcode-video" playsInline muted></video><button className="danger" onClick={stopCamera}>Stop Camera</button></section>}
 
@@ -786,7 +789,17 @@ function Products({user,business,myRole,products,stockMovements,reload,writeActi
 }
 
 function ProductTable({products,currency,onEdit,onDelete,onInventory}){ return <section className="card table-card"><table><thead><tr><th>Image</th><th>Name</th><th>SKU</th><th>Inventory</th><th>Buy</th><th>Sell</th><th>Profit</th><th>Margin</th><th>Supplier</th>{(onEdit||onDelete||onInventory)&&<th>Actions</th>}</tr></thead><tbody>{products.map(p=>{const profit=Number(p.sell_price||0)-Number(p.buy_price||0);const margin=Number(p.sell_price||0)>0?((profit/Number(p.sell_price))*100).toFixed(1):"0.0";const stock=Number(p.stock||0);return <tr key={p.id}><td>{p.image_url?<img className="thumb" src={p.image_url} alt={p.name}/>:<span className="empty-thumb">—</span>}</td><td><strong>{p.name}</strong></td><td>{p.sku}</td><td><span className={stock<=0?"stock out":stock<=3?"stock low":"stock ok"}>{stock<=0?"Out":stock<=3?`Low: ${stock}`:stock}</span></td><td>{money(p.buy_price,currency)}</td><td>{money(p.sell_price,currency)}</td><td>{money(profit,currency)}</td><td>{margin}%</td><td>{p.supplier}</td>{(onEdit||onDelete||onInventory)&&<td className="actions">{onInventory&&<><button className="mini" onClick={()=>onInventory(p,-1)}><Minus size={14}/></button><button className="mini" onClick={()=>onInventory(p,1)}><Plus size={14}/></button></>}{onEdit&&<button className="secondary" onClick={()=>onEdit(p)}>Edit</button>}{onDelete&&<button className="danger" onClick={()=>onDelete(p.id)}><Trash2 size={14}/>Delete</button>}</td>}</tr>;})}</tbody></table></section>; }
-function EditableTable({rows,cols,onEdit,onDelete}){ return <section className="card table-card"><table><thead><tr>{cols.map(c=><th key={c}>{c}</th>)}{(onEdit||onDelete)&&<th>Actions</th>}</tr></thead><tbody>{rows.map(r=><tr key={r.id}>{cols.map(c=><td key={c}>{String(r[c]??"")}</td>)}{(onEdit||onDelete)&&<td className="actions">{onEdit&&<button className="secondary" onClick={()=>onEdit(r)}>Edit</button>}{onDelete&&<button className="danger" onClick={()=>onDelete(r.id)}><Trash2 size={14}/>Delete</button>}</td>}</tr>)}</tbody></table></section>; }
+function EditableTable({rows,cols,onEdit,onDelete}){
+  const [query,setQuery]=useState("");
+  const [sort,setSort]=useState({column:"",descending:false});
+  const filtered=useMemo(()=>{
+    const result=rows.filter(r=>cols.some(c=>String(r[c]??"").toLowerCase().includes(query.trim().toLowerCase())));
+    if(sort.column)result.sort((a,b)=>String(a[sort.column]??"").localeCompare(String(b[sort.column]??""),undefined,{numeric:true})*(sort.descending?-1:1));
+    return result;
+  },[rows,cols,query,sort]);
+  return <section className="card table-card"><div className="pp-table-head"><div><h2>Records</h2><small>{filtered.length} of {rows.length}</small></div><div className="searchbox"><Search size={16}/><input aria-label="Search records" placeholder="Search records…" value={query} onChange={e=>setQuery(e.target.value)}/></div></div>
+  {!filtered.length?<div className="pp-empty"><Clipboard size={26}/><b>{rows.length?"No matching records":"No records yet"}</b><span>{rows.length?"Try a different search.":"New records will appear here."}</span></div>:<table><thead><tr>{cols.map(c=><th key={c}><button className="pp-sort" onClick={()=>setSort(s=>({column:c,descending:s.column===c?!s.descending:false}))}>{c.replaceAll("_"," ")} {sort.column===c?(sort.descending?"↓":"↑"):""}</button></th>)}{(onEdit||onDelete)&&<th>Actions</th>}</tr></thead><tbody>{filtered.map(r=><tr key={r.id}>{cols.map(c=><td key={c}>{String(r[c]??"")}</td>)}{(onEdit||onDelete)&&<td className="actions">{onEdit&&<button className="secondary" onClick={()=>onEdit(r)}>Edit</button>}{onDelete&&<button className="danger" onClick={()=>onDelete(r.id)}><Trash2 size={14}/>Delete</button>}</td>}</tr>)}</tbody></table>}</section>;
+}
 
 function Customers({user,business,myRole,customers,orders,reload,writeActivity,notify,plan}){
   const [f,setF]=useState({name:"",email:"",phone:"",notes:""}), canAdd=canAddRole(myRole);
@@ -1117,8 +1130,8 @@ function AdminPayments({business,paymentRequests,paymentSettings,reload,notify})
   </>;
 }
 
-function PricingCards({onPro,onBusiness,currentPlan="free",publicMode=false}){ return <div className="pricing"><Plan name="Free" price="£0" active={currentPlan==="free"} features={["25 Products","3 Team Members","Basic Dashboard","CSV Export"]}/><Plan name="Pro" price="£4.99/mo" active={currentPlan==="pro"} onClick={onPro} features={["500 Products","10 Team Members","Customer Tracking","Advanced Analytics","PDF Reports","Public Catalogue"]}/><Plan name="Business" price="£12.99/mo" active={currentPlan==="business"} onClick={onBusiness} features={["Unlimited Products","Unlimited Team","Advanced Reports","Priority Features","Custom Branding"]}/></div>; }
-function Plan({name,price,features,onClick,active}){ return <section className={`card plan-card ${active?"active-plan":""}`}><h2>{name}</h2><h1>{price}</h1>{active&&<p className="success">Current Plan</p>}<ul>{features.map(f=><li key={f}>{f}</li>)}</ul>{onClick&&<button onClick={onClick}>Upgrade</button>}</section>; }
+function PricingCards({onFree,onPro,onBusiness,currentPlan="free",publicMode=false}){ return <div className="pricing"><Plan name="Free" price="£0" active={!publicMode&&currentPlan==="free"} onClick={publicMode?onFree:undefined} actionLabel="Start free" features={["25 Products","3 Team Members","Basic Dashboard","CSV Export"]}/><Plan name="Pro" price="£4.99/mo" active={!publicMode&&currentPlan==="pro"} onClick={onPro} actionLabel={publicMode?"Get started":"Upgrade"} features={["500 Products","10 Team Members","Customer Tracking","Advanced Analytics","PDF Reports","Public Catalogue"]}/><Plan name="Business" price="£12.99/mo" active={!publicMode&&currentPlan==="business"} onClick={onBusiness} actionLabel={publicMode?"Get started":"Upgrade"} features={["Unlimited Products","Unlimited Team","Advanced Reports","Priority Features","Custom Branding"]}/></div>; }
+function Plan({name,price,features,onClick,active,actionLabel="Upgrade"}){ return <section className={`card plan-card ${active?"active-plan":""}`}><h2>{name}</h2><h1>{price}</h1>{active&&<p className="success">Current Plan</p>}<ul>{features.map(f=><li key={f}>{f}</li>)}</ul>{onClick&&<button onClick={onClick}>{actionLabel}</button>}</section>; }
 
 function Reports({orders,costs,products,stats,business,notify,plan,setPage}){ if(!plan.pdf) return <><Header title="Reports" note="CSV is available. PDF reports are included in Pro."/><section className="card form"><button onClick={exportCSV}><Download size={16}/>Export CSV</button><button onClick={()=>setPage("billing")}>Upgrade for PDF</button></section></>; function exportCSV(){const lines=["Type,Date,Name,Website/Platform,Qty/Category,Amount,Fees,Shipping"];orders.forEach(o=>lines.push(`ORDER,${o.order_date},${o.product},${o.platform},${o.quantity},${o.sale_price},${o.fees},${o.shipping}`));costs.forEach(c=>lines.push(`COST,${c.cost_date},${c.description},${c.website},${c.category},${c.amount},,`));products.forEach(p=>lines.push(`PRODUCT,,${p.name},${p.supplier},${p.stock},${p.sell_price},${p.buy_price},`));const blob=new Blob([lines.join("\n")],{type:"text/csv"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="profitspilot-report.csv";a.click();notify?.("CSV exported.");} function printReport(){window.print();notify?.("Print dialog opened.");} return <><Header title="Reports" note="Export CSV or print/save a monthly PDF report."/><div className="grid print-summary"><Stat label="Revenue" value={money(stats.revenue,business.currency)}/><Stat label="Costs" value={money(stats.costTotal,business.currency)}/><Stat label="Fees + Shipping" value={money(stats.fees,business.currency)}/><Stat label="Profit" value={money(stats.profit,business.currency)}/></div><section className="card form no-print"><button onClick={exportCSV}><Download size={16}/>Export CSV</button><button className="secondary" onClick={printReport}>Print / Save PDF</button></section><section className="card print-only"><h2>{business.name} Profit Report</h2><p>Generated on {new Date().toLocaleDateString()}</p><p>Revenue: {money(stats.revenue,business.currency)}</p><p>Costs: {money(stats.costTotal,business.currency)}</p><p>Fees + Shipping: {money(stats.fees,business.currency)}</p><p>Profit: {money(stats.profit,business.currency)}</p></section></>; }
 
