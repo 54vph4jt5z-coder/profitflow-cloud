@@ -32,7 +32,7 @@ import {
 import "./styles.css";
 
 const BRAND = "ProfitsPilot";
-const OWNER_EMAIL = "bakerjubahji@outlook.com";
+const Owner = React.lazy(() => import("./Owner"));
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -594,6 +594,10 @@ function DashboardApp({ user }) {
   const [needsBusiness, setNeedsBusiness] = useState(false);
   const [loadWarning, setLoadWarning] = useState("");
   function setPage(next, record = "") {
+    if (next === "owner" && location.hash !== "#owner")
+      history.pushState(null, "", "#owner");
+    if (next !== "owner" && location.hash === "#owner")
+      history.replaceState(null, "", location.pathname + location.search);
     focusRecord(record);
     setPageState(next);
     setMobileMenu(false);
@@ -621,7 +625,34 @@ function DashboardApp({ user }) {
   );
   const [toasts, setToasts] = useState([]);
 
-  const isFounder = String(user.email || "").toLowerCase() === OWNER_EMAIL;
+  const [isFounder, allowOwner] = useState(false);
+  useEffect(() => {
+    let active = true;
+    async function check() {
+      try {
+        const { data, error } = await supabase.rpc("pp_is_site_owner");
+        if (active) allowOwner(!error && data === true);
+      } catch {
+        if (active) allowOwner(false);
+      }
+    }
+    check();
+    window.addEventListener("focus", check);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", check);
+    };
+  }, [user.id]);
+  useEffect(() => {
+    if (!isFounder) return;
+    const route = () => {
+      if (location.hash === "#owner") setPage("owner");
+      else if (location.hash === "") setPage("dashboard");
+    };
+    if (location.hash === "#owner") route();
+    window.addEventListener("hashchange", route);
+    return () => window.removeEventListener("hashchange", route);
+  }, [isFounder]);
   const planKey = isFounder ? "business" : business?.plan || "free";
   const plan = PLAN_LIMITS[planKey] || PLAN_LIMITS.free;
 
@@ -819,7 +850,7 @@ function DashboardApp({ user }) {
       "team",
       "billing",
       "activity",
-      ...(isFounder ? ["adminPayments"] : []),
+      ...(isFounder ? ["owner", "adminPayments"] : []),
     ],
   ];
   const group = groups.find((g) => g.includes(page)) || groups[0];
@@ -849,6 +880,16 @@ function DashboardApp({ user }) {
               ))}
             </nav>
             <div className="tools">
+              {isFounder && (
+                <button
+                  className="ownerShortcut secondary"
+                  onClick={() => setPage("owner")}
+                  aria-label="Open owner dashboard"
+                >
+                  <ShieldCheck size={16} />
+                  Owner
+                </button>
+              )}
               <Finder
                 {...{ products, orders, customers, isFounder, setPage }}
               />
@@ -891,7 +932,7 @@ function DashboardApp({ user }) {
           </Modal>
         )}
         <main>
-          {group.length > 1 && (
+          {group.length > 1 && !["owner", "adminPayments"].includes(page) && (
             <div className="sub">
               {group.map((id) => (
                 <button
@@ -1080,14 +1121,25 @@ function DashboardApp({ user }) {
                   reload={loadData}
                 />
               )}
-              {page === "adminPayments" && isFounder && (
-                <AdminPayments
-                  business={business}
-                  paymentRequests={paymentRequests}
-                  paymentSettings={paymentSettings}
-                  reload={loadData}
-                  notify={notify}
-                />
+              {isFounder && ["owner", "adminPayments"].includes(page) && (
+                <React.Suspense fallback={<p>Loading dashboard…</p>}>
+                  <Owner
+                    key={page}
+                    initial={page === "adminPayments" ? "payments" : "overview"}
+                    renderPayments={(rows) => (
+                      <AdminPayments
+                        business={business}
+                        paymentRequests={rows}
+                        paymentSettings={paymentSettings}
+                        reload={loadData}
+                        notify={notify}
+                      />
+                    )}
+                  />
+                </React.Suspense>
+              )}
+              {!isFounder && ["owner", "adminPayments"].includes(page) && (
+                <p>Private dashboard unavailable.</p>
               )}
               {page === "team" && (
                 <Team business={business} myRole={myRole} notify={notify} />
@@ -1124,6 +1176,7 @@ const titles = {
   billing: "Billing",
   team: "Team",
   activity: "Activity",
+  owner: "Owner dashboard",
   adminPayments: "Payments",
 };
 function ToastStack({ toasts }) {
@@ -1426,7 +1479,10 @@ function Finder({ setPage, products, orders, customers, isFounder }) {
     return () => window.removeEventListener("keydown", key);
   }, []);
   const pages = { ...titles };
-  if (!isFounder) delete pages.adminPayments;
+  if (!isFounder) {
+    delete pages.adminPayments;
+    delete pages.owner;
+  }
   const results = [
     ...Object.entries(pages),
     ...products.map((p) => ["products", p.name + " · " + (p.sku || ""), p.id]),
@@ -1644,14 +1700,12 @@ function Orders({
           (c) => c.email?.toLowerCase() === data.customer_email.toLowerCase(),
         )
       ) {
-        const { error } = await supabase
-          .from("customers")
-          .insert({
-            business_id: business.id,
-            user_id: user.id,
-            name: data.customer_name,
-            email: data.customer_email,
-          });
+        const { error } = await supabase.from("customers").insert({
+          business_id: business.id,
+          user_id: user.id,
+          name: data.customer_name,
+          email: data.customer_email,
+        });
         if (error) notify("Sale saved. Customer could not be added.", "error");
       }
       await writeActivity("Sale " + operation, String(data.order_date));
@@ -3131,8 +3185,8 @@ function UpgradeCard({ setPage }) {
     <section className="card plan-card">
       <h2>Upgrade to unlock this feature</h2>
       <p>
-        Channel reports, customer tracking, PDF reports, higher limits, and
-        more team capacity are included in paid plans.
+        Channel reports, customer tracking, PDF reports, higher limits, and more
+        team capacity are included in paid plans.
       </p>
       <button onClick={() => setPage("billing")}>View plans</button>
     </section>
@@ -3868,14 +3922,12 @@ function RecurringExpenses({
       notify("Enter a name.", "error");
       return;
     }
-    const result = await supabase
-      .from("recurring_expenses")
-      .insert({
-        ...f,
-        business_id: business.id,
-        user_id: user.id,
-        amount: Number(f.amount || 0),
-      });
+    const result = await supabase.from("recurring_expenses").insert({
+      ...f,
+      business_id: business.id,
+      user_id: user.id,
+      amount: Number(f.amount || 0),
+    });
     if (result.error) {
       notify(result.error.message, "error");
       return;
@@ -4037,16 +4089,14 @@ function Billing({
       notify("Only the Owner can request a plan upgrade.", "error");
       return;
     }
-    const result = await supabase
-      .from("payment_requests")
-      .insert({
-        business_id: business.id,
-        requested_plan: selectedPlan,
-        payment_method: method,
-        payment_reference: reference,
-        proof_text: proof,
-        status: "pending",
-      });
+    const result = await supabase.from("payment_requests").insert({
+      business_id: business.id,
+      requested_plan: selectedPlan,
+      payment_method: method,
+      payment_reference: reference,
+      proof_text: proof,
+      status: "pending",
+    });
     if (result.error) {
       notify(result.error.message, "error");
       return;
@@ -4217,6 +4267,16 @@ function AdminPayments({
     reload();
   }
   async function approve(row) {
+    if (
+      !confirm(
+        "Confirm you received payment and upgrade " +
+          row.shop +
+          " to " +
+          row.requested_plan +
+          "?",
+      )
+    )
+      return;
     const result = await supabase.rpc("approve_payment_request", {
       target_request_id: row.id,
     });
@@ -4228,11 +4288,14 @@ function AdminPayments({
     reload();
   }
   async function reject(row) {
-    const reason = prompt("Reason for rejecting?") || "Rejected";
-    const result = await supabase
-      .from("payment_requests")
-      .update({ status: "rejected", admin_note: reason })
-      .eq("id", row.id);
+    const reason = prompt(
+      "Reason for rejecting the request from " + row.shop + "?",
+    );
+    if (reason === null) return;
+    const result = await supabase.rpc("pp_reject_request", {
+      request_id: row.id,
+      reason: reason.trim() || "Rejected",
+    });
     if (result.error) {
       notify(result.error.message, "error");
       return;
@@ -4242,12 +4305,64 @@ function AdminPayments({
   }
   return (
     <>
-      <Header
-        title="Admin Payments"
-        note="Add payment details and approve or reject manual upgrade requests."
-      />
-      <section className="card">
-        <h2>Payment Details Customers See</h2>
+      <p>
+        All pending requests plus decisions on requests submitted in the
+        selected period. Verify payment before approving an upgrade.
+      </p>
+      <section className="card table-card">
+        <h2>Manual Payment Requests</h2>
+        {paymentRequests?.length ? (
+          <table>
+            <thead>
+              <tr>
+                <th>Workspace</th>
+                <th>Plan</th>
+                <th>Method</th>
+                <th>Reference</th>
+                <th>Proof</th>
+                <th>Status</th>
+                <th>Date</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paymentRequests.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.shop}</td>
+                  <td>{titleCase(r.requested_plan)}</td>
+                  <td>{r.payment_method}</td>
+                  <td>{r.payment_reference}</td>
+                  <td>{r.proof_text}</td>
+                  <td>{titleCase(r.status)}</td>
+                  <td>{new Date(r.created_at).toLocaleString()}</td>
+                  <td className="actions">
+                    {r.status === "pending" && (
+                      <button onClick={() => approve(r)}>
+                        <CheckCircle2 size={14} />
+                        Approve
+                      </button>
+                    )}
+                    {r.status === "pending" && (
+                      <button className="danger" onClick={() => reject(r)}>
+                        <XCircle size={14} />
+                        Reject
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p>No payment requests yet.</p>
+        )}
+      </section>
+      <details className="card">
+        <summary>Payment instructions for {business.name}</summary>
+        <p>
+          These details are visible to customers. Do not enter private
+          credentials.
+        </p>{" "}
         <div className="form">
           <input
             placeholder="PayPal email"
@@ -4293,53 +4408,7 @@ function AdminPayments({
           />
           <button onClick={saveSettings}>Save Payment Details</button>
         </div>
-      </section>
-      <section className="card table-card">
-        <h2>Manual Payment Requests</h2>
-        {paymentRequests?.length ? (
-          <table>
-            <thead>
-              <tr>
-                <th>Plan</th>
-                <th>Method</th>
-                <th>Reference</th>
-                <th>Proof</th>
-                <th>Status</th>
-                <th>Date</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {paymentRequests.map((r) => (
-                <tr key={r.id}>
-                  <td>{titleCase(r.requested_plan)}</td>
-                  <td>{r.payment_method}</td>
-                  <td>{r.payment_reference}</td>
-                  <td>{r.proof_text}</td>
-                  <td>{titleCase(r.status)}</td>
-                  <td>{new Date(r.created_at).toLocaleString()}</td>
-                  <td className="actions">
-                    {r.status === "pending" && (
-                      <button onClick={() => approve(r)}>
-                        <CheckCircle2 size={14} />
-                        Approve
-                      </button>
-                    )}
-                    {r.status === "pending" && (
-                      <button className="danger" onClick={() => reject(r)}>
-                        <XCircle size={14} />
-                        Reject
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p>No payment requests yet.</p>
-        )}
-      </section>
+      </details>
     </>
   );
 }
