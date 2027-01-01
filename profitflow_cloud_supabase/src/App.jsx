@@ -1,3 +1,5 @@
+import {figures} from "./figures.mjs";
+import {AreaChart,Area,CartesianGrid} from "recharts";
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { supabase } from "./supabaseClient";
@@ -30,15 +32,7 @@ class ErrorBoundary extends React.Component {
 }
 
 
-const GLOBAL_PAYMENT_SETTINGS = {
-  paypal_email: "bakerjubahji@outlook.com",
-  paypal_link: "",
-  account_name: "Dubrix",
-  bank_name: "Nationwide",
-  sort_code: "071986",
-  account_number: "04879770"
-};
-
+const GLOBAL_PAYMENT_SETTINGS = {paypal_email:"",paypal_link:"",account_name:"",bank_name:"",sort_code:"",account_number:""};
 function publicPaymentSettings(paymentSettings){
   const p = paymentSettings || {};
   return {
@@ -51,8 +45,7 @@ function publicPaymentSettings(paymentSettings){
   };
 }
 
-function today(offset = 0){ const d = new Date(); d.setDate(d.getDate()+offset); return d.toISOString().slice(0,10); }
-
+function today(offset=0){const d=new Date();d.setDate(d.getDate()+offset);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")}
 function formatAIText(text){
   return String(text || "").replaceAll("\\n", "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
@@ -77,7 +70,7 @@ function formatBusinessReport(text){
     .replace(/^Next 7 Days:/gmi, "📅 Next 7 Days");
 }
 
-function money(n, currency = "GBP"){ const s = currency==="USD" ? "$" : currency==="EUR" ? "€" : "£"; return s + Number(n||0).toFixed(2); }
+function money(n,currency="GBP"){return new Intl.NumberFormat("en-GB",{style:"currency",currency:["USD","EUR","GBP"].includes(currency)?currency:"GBP"}).format(Number(n||0))}
 function initials(name = "ProfitsPilot"){ return String(name).split(" ").filter(Boolean).slice(0,2).map(w=>w[0]?.toUpperCase()).join("") || "PP"; }
 function titleCase(v=""){ return String(v).charAt(0).toUpperCase() + String(v).slice(1).toLowerCase(); }
 function makeToastId(){ return window.crypto?.randomUUID ? window.crypto.randomUUID() : String(Date.now()) + Math.random(); }
@@ -94,7 +87,7 @@ const PLAN_LIMITS = {
 function App(){
   const [session,setSession] = useState(null);
   const [loading,setLoading] = useState(true);
-  const [showLanding,setShowLanding] = useState(true);
+  const [initialMode,modeForLogin]=useState("login");const [showLanding,setShowLanding] = useState(true);
   const [storeSlug,setStoreSlug] = useState("");
   const [authError,setAuthError] = useState("");
 
@@ -111,49 +104,35 @@ function App(){
   if(storeSlug) return <PublicStore slug={storeSlug}/>;
   if(loading) return <main className="loading-screen"><p>Loading {BRAND}...</p></main>;
   if(authError && !session) return <main className="loading-screen"><section className="card"><h2>Connection issue</h2><p>{authError}</p><button onClick={()=>location.reload()}>Try again</button></section></main>;
-  if(!session) return showLanding ? <LandingPage onLogin={()=>setShowLanding(false)}/> : <Auth onBack={()=>setShowLanding(true)}/>;
-  return <DashboardApp user={session.user}/>;
+  if(!session) return showLanding ? <LandingPage onLogin={m=>{modeForLogin(m);setShowLanding(false);smoothScrollTop()}}/> : <Auth initialMode={initialMode} onBack={()=>setShowLanding(true)}/>;
+  return <DashboardApp key={session.user.id} user={session.user}/>;
 }
 
+function Mark(){return <span className="mark"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 12 26 4 18 27 14 17 4 12Z" fill="currentColor"/><path d="M14 17 26 4" stroke="var(--primary)" strokeWidth="2"/></svg></span>}
+function Demo(){
+ const [tab,select]=useState("Overview"),[period,range]=useState("7")
+ const data=period==="7"?[180,210,164,265,243,330,410]:[840,980,1120,1400]
+ const sum=data.reduce((a,b)=>a+b,0)
+ return <section className="demo card"><div className="row"><strong>Studio Supply</strong><small>Interactive demo · Sample data</small></div>
+ <div className="tabs">{["Overview","Inventory","Sales"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>select(t)}>{t}</button>)}</div>
+ {tab==="Overview"?<><div className="row"><div><small>Revenue</small><h2>{money(sum)}</h2></div><select aria-label="Demo period" value={period} onChange={e=>range(e.target.value)}><option value="7">7 days</option><option value="28">4 weeks</option></select></div>
+ <Plot data={data.map((n,i)=>({date:period==="7"?["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][i]:"W"+(i+1),revenue:n,profit:n*.35}))} currency="GBP"/>
+ <div className="row"><span>Net profit <b>{money(sum*.35)}</b></span><span>Margin <b>35%</b></span></div></>:<div className="demoRows">{["Canvas tote","Desk lamp","Oak tray","Travel mug","Linen cap"].map((name,i)=><div className="row" key={name}><Boxes size={17}/><b>{name}</b><span>{tab==="Inventory"?[8,15,3,2,9][i]+" in stock":money([42,95,22,19,32][i])}</span></div>)}</div>}</section>
+}
 function LandingPage({onLogin}){
-  return (
-    <div className="landing pp-landing">
-      <nav className="landing-nav"><a className="brand-row brand-link" href="/"><span className="pp-logo"><TrendingUp size={22}/></span><b className="wordmark">ProfitsPilot</b></a>
-        <div className="landing-links"><a href="#features">Features</a><a href="#pricing">Pricing</a></div>
-        <button onClick={onLogin}>Sign in <ArrowRight size={16}/></button>
-      </nav>
-      <section className="hero pp-hero">
-        <div><p className="pp-kicker">Business management for resellers</p>
-          <h1>Know what you sell.<br/>Know what you <em>keep.</em></h1>
-          <p>Manage stock, sales and expenses in one workspace. Understand your margins, stay organised and run your business with confidence.</p>
-          <div className="hero-actions"><button onClick={onLogin}>Get started free <ArrowRight size={17}/></button><a href="#features">Explore features</a></div>
-          <p className="pp-note">Free plan available · Built for individuals and teams</p>
-        </div>
-        <div className="pp-preview" aria-label="Illustrative dashboard example">
-          <div className="pp-preview-head"><span className="pp-logo"><TrendingUp size={18}/></span><div><strong>Business overview</strong><small>Example dashboard</small></div><span className="pp-demo">Sample data</span></div>
-          <div className="pp-preview-stats"><div><small>Revenue</small><strong>£1,240.00</strong></div><div><small>Profit</small><strong>£392.50</strong></div></div>
-          <div className="pp-preview-chart"><div><b>Weekly sales</b><small>Illustrative figures</small></div><div className="pp-bars">{[35,58,43,80,60,92,73].map((v,i)=><div key={i}><span style={{height:v+"%"}}/><small>{["M","T","W","T","F","S","S"][i]}</small></div>)}</div></div>
-          <div className="pp-preview-stock"><Boxes size={19}/><div><strong>Inventory</strong><small>3 products running low</small></div></div>
-        </div>
-      </section>
-      <section id="features" className="pp-feature-section"><div className="pp-section-intro"><h2>Everything you need to run your business.</h2><p>Spend less time juggling spreadsheets.</p></div>
-        <div className="landing-grid">
-          <Feature icon={<Boxes/>} title="Inventory" text="Track stock, product costs and selling prices. Record sales and update inventory."/>
-          <Feature icon={<ShoppingCart/>} title="Sales & expenses" text="Keep orders, fees and business costs in one place."/>
-          <Feature icon={<TrendingUp/>} title="Profit insights" text="Review your revenue, margins and sales performance."/>
-          <Feature icon={<Users/>} title="Team workspace" text="Manage access with owner, admin, staff and viewer roles."/>
-        </div>
-      </section>
-      <section id="pricing" className="pricing-section"><div className="pp-section-intro"><h2>Choose the right plan.</h2><p>Start free and upgrade when your business needs more.</p></div><PricingCards publicMode onFree={onLogin} onPro={onLogin} onBusiness={onLogin}/></section>
-      <footer className="pp-footer"><b>ProfitsPilot</b><span>Business management for independent sellers.</span><button className="secondary" onClick={onLogin}>Open workspace</button></footer>
-    </div>
-  );
+ const start=()=>onLogin("signup")
+ return <div className="landing pp-landing"><nav className="landing-nav"><a className="brand-row brand-link" href="/"><Mark/><b className="wordmark">ProfitsPilot</b></a><div className="landing-links"><a href="#features">Features</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a></div><button onClick={()=>onLogin("login")}>Sign in <ArrowRight size={16}/></button></nav>
+ <section className="hero pp-hero"><div><p className="pp-kicker">For resellers and small teams</p><h1>See what each sale <em>earns you.</em></h1><p>Track stock, fees and expenses alongside every sale. See what’s selling and what you keep after costs.</p><div className="hero-actions"><button onClick={start}>Start free <ArrowRight size={17}/></button><a href="#pricing">See pricing</a></div></div><Demo/></section>
+ <section id="features" className="pp-feature-section"><div className="pp-section-intro"><h2>From shelf to sale</h2></div><div className="landing-grid">{[[Boxes,"Organise stock","Find a SKU, scan a barcode or update prices in bulk."],[ShoppingCart,"Record sales","Capture fees, postage and the cost of each unit."],[TrendingUp,"Compare periods","See how revenue and profit changed since the previous period."],[Users,"Share the work","Give each team member the access they need."]].map(([Icon,title,desc])=><Feature key={title} icon={<Icon/>} title={title} text={desc}/>)}</div></section>
+ <section id="pricing" className="pricing-section"><div className="pp-section-intro"><h2>Start small. Add room as you grow.</h2></div><PricingCards publicMode onFree={start} onPro={start} onBusiness={start}/></section>
+ <section id="faq"><h2>Common questions</h2>{[["Can I start for free?","Yes. The free workspace includes 25 products, three team members and CSV exports."],["How is profit calculated?","We subtract refunds, fees, shipping, recorded unit costs and operating expenses from sales. Older sales with missing costs are flagged for review."],["Can I take my records with me?","Download a CSV in Reports. Pro and Business also support printable reports."]].map(([q,a])=><details key={q}><summary>{q}</summary><p>{a}</p></details>)}</section>
+ <footer className="pp-footer"><b>ProfitsPilot</b><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><button className="secondary" onClick={()=>onLogin("login")}>Open workspace</button></footer></div>
 }
 
 function Feature({icon,title,text}){ return <div className="feature">{icon}<h3>{title}</h3><p>{text}</p></div>; }
 
-function Auth({onBack}){
-  const [mode,setMode] = useState("login");
+function Auth({onBack,initialMode}){
+  const [mode,setMode] = useState(initialMode);
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
   const [showPassword,setShowPassword] = useState(false);
@@ -219,19 +198,8 @@ function Auth({onBack}){
         <p className="auth-small">{mode === "login" ? "New to ProfitsPilot?" : "Already have an account?"} <button onClick={()=>setMode(mode==="login" ? "signup" : "login")}>{mode === "login" ? "Create an account" : "Sign in"}</button></p>
       </section>
 
-      <section className="auth-showcase">
-        <div className="showcase-card">
-          <h2>Built For Modern Resellers</h2>
-          <p>Track sales, inventory levels, customers, expenses, and performance from one polished dashboard.</p>
-          <div className="showcase-grid">
-            <div><b>Live Profit</b><span>See margins clearly</span></div>
-            <div><b>Team Roles</b><span>Control access</span></div>
-            <div><b>Reports</b><span>Export clean data</span></div>
-            <div><b>AI Coach</b><span>Business plan feature</span></div>
-          </div>
-        </div>
-      </section>
-    </main>
+      <section className="auth-showcase"><Demo/></section>
+</main>
   );
 }
 
@@ -282,16 +250,16 @@ function generateAdvancedForecast(orders,costs){
     const key = monthKey(o.order_date);
     if(!key) continue;
     months[key] ??= {month:key,revenue:0,costs:0,profit:0,orders:0};
-    months[key].revenue += Number(o.sale_price||0);
-    months[key].profit += Number(o.sale_price||0)-Number(o.fees||0)-Number(o.shipping||0);
+    months[key].revenue += figures([o],[]).revenue;
+    months[key].profit += figures([o],[]).profit;
     months[key].orders += 1;
   }
   for(const c of costs){
     const key = monthKey(c.cost_date);
     if(!key) continue;
     months[key] ??= {month:key,revenue:0,costs:0,profit:0,orders:0};
-    months[key].costs += Number(c.amount||0);
-    months[key].profit -= Number(c.amount||0);
+    months[key].costs += figures([],[c]).costTotal;
+    months[key].profit += figures([],[c]).profit;
   }
   const rows = Object.values(months).sort((a,b)=>a.month.localeCompare(b.month));
   if(rows.length === 0) return {nextRevenue:0,nextProfit:0,confidence:"Low",summary:"Add sales and costs to generate a forecast."};
@@ -304,12 +272,21 @@ function generateAdvancedForecast(orders,costs){
   return {nextRevenue,nextProfit,confidence:rows.length>=3?"Medium":"Low",summary:last.revenue>=prev.revenue?"Revenue is trending upward.":"Revenue is slowing down."};
 }
 
+async function allRecords(table,id){
+ let data=[]
+ for(let start=0;;start+=500){
+  const r=await supabase.from(table).select("*").eq("business_id",id).order("created_at",{ascending:false}).order("id").range(start,start+499)
+  if(r.error)return r
+  data.push(...r.data)
+  if(r.data.length<500)return {data}
+ }
+}
 function DashboardApp({user}){
-  const [page,setPageState] = useState("dashboard");
+  const [focusId,focusRecord]=useState("");const [page,setPageState] = useState("dashboard");
   const [mobileMenu,setMobileMenu] = useState(false);
   const [needsBusiness,setNeedsBusiness] = useState(false);
   const [loadWarning,setLoadWarning] = useState("");
-  function setPage(next){setPageState(next);setMobileMenu(false);smoothScrollTop();}
+  function setPage(next,record=""){focusRecord(record);setPageState(next);setMobileMenu(false);smoothScrollTop();}
   const [products,setProducts] = useState([]);
   const [orders,setOrders] = useState([]);
   const [costs,setCosts] = useState([]);
@@ -372,15 +349,15 @@ function DashboardApp({user}){
 
     setBusiness(b.data);
     const [p,o,c,cu,sup,inv,pr,payset,conn,recur,move,bak,a] = await Promise.all([
-      supabase.from("products").select("*").eq("business_id",b.data.id).order("created_at",{ascending:false}),
-      supabase.from("orders").select("*").eq("business_id",b.data.id).order("created_at",{ascending:false}),
-      supabase.from("costs").select("*").eq("business_id",b.data.id).order("created_at",{ascending:false}),
-      supabase.from("customers").select("*").eq("business_id",b.data.id).order("created_at",{ascending:false}),
-      supabase.from("suppliers").select("*").eq("business_id",b.data.id).order("created_at",{ascending:false}),
-      supabase.from("invoices").select("*").eq("business_id",b.data.id).order("created_at",{ascending:false}),
+      allRecords("products",b.data.id),
+      allRecords("orders",b.data.id),
+      allRecords("costs",b.data.id),
+      allRecords("customers",b.data.id),
+      allRecords("suppliers",b.data.id),
+      allRecords("invoices",b.data.id),
       supabase.from("payment_requests").select("*").eq("business_id",b.data.id).order("created_at",{ascending:false}),
-      supabase.from("payment_settings").select("*").eq("business_id",b.data.id).maybeSingle(),
-      supabase.from("integration_connections").select("*").eq("business_id",b.data.id).order("created_at",{ascending:false}),
+      membership.data.role==="owner"?supabase.from("payment_settings").select("*").eq("business_id",b.data.id).maybeSingle():Promise.resolve({data:null}),
+      supabase.from("integration_connections").select("id,business_id,platform,status,connected_at,created_at").eq("business_id",b.data.id).order("created_at",{ascending:false}),
       supabase.from("recurring_expenses").select("*").eq("business_id",b.data.id).order("created_at",{ascending:false}),
       supabase.from("stock_movements").select("*").eq("business_id",b.data.id).order("created_at",{ascending:false}).limit(40),
       supabase.from("backups").select("*").eq("business_id",b.data.id).order("created_at",{ascending:false}).limit(10),
@@ -396,46 +373,24 @@ function DashboardApp({user}){
 
   useEffect(()=>{ loadData().catch(()=>{setError("Connection interrupted. Your saved records have not been changed.");setLoading(false);}); },[user.id]);
 
-  const stats = useMemo(()=>{
-    const revenue = orders.reduce((s,o)=>s+Number(o.sale_price||0),0);
-    const fees = orders.reduce((s,o)=>s+Number(o.fees||0)+Number(o.shipping||0),0);
-    const costTotal = costs.reduce((s,c)=>s+Number(c.amount||0),0);
-    const weekAgo = new Date(); weekAgo.setDate(weekAgo.getDate()-7);
-    const weeklyRevenue = orders.filter(o=>new Date(o.order_date)>=weekAgo).reduce((s,o)=>s+Number(o.sale_price||0),0);
-    const weeklyFees = orders.filter(o=>new Date(o.order_date)>=weekAgo).reduce((s,o)=>s+Number(o.fees||0)+Number(o.shipping||0),0);
-    const weeklyCosts = costs.filter(c=>new Date(c.cost_date)>=weekAgo).reduce((s,c)=>s+Number(c.amount||0),0);
-    const inventoryValue = products.reduce((s,p)=>s+(Number(p.stock||0)*Number(p.buy_price||0)),0);
-    const lowStock = products.filter(p=>Number(p.stock||0)>0 && Number(p.stock||0)<=3);
-    const outOfStock = products.filter(p=>Number(p.stock||0)<=0);
-    const averageOrder = orders.length ? revenue/orders.length : 0;
-    const margin = revenue > 0 ? ((revenue-fees-costTotal)/revenue)*100 : 0;
-    return {revenue,fees,costTotal,profit:revenue-fees-costTotal,weeklyProfit:weeklyRevenue-weeklyFees-weeklyCosts,inventoryValue,lowStock,outOfStock,totalOrders:orders.length,averageOrder,margin};
-  },[orders,costs,products]);
-
-  const chartData = useMemo(()=>{
-    const map={};
-    for(const o of orders){ map[o.order_date]??={date:o.order_date,revenue:0,costs:0,profit:0}; map[o.order_date].revenue+=Number(o.sale_price||0); map[o.order_date].profit+=Number(o.sale_price||0)-Number(o.fees||0)-Number(o.shipping||0); }
-    for(const c of costs){ map[c.cost_date]??={date:c.cost_date,revenue:0,costs:0,profit:0}; map[c.cost_date].costs+=Number(c.amount||0); map[c.cost_date].profit-=Number(c.amount||0); }
-    return Object.values(map).sort((a,b)=>a.date.localeCompare(b.date));
-  },[orders,costs]);
-
-  const platformData = useMemo(()=>Object.values(orders.reduce((m,o)=>{ const k=o.platform||"Unknown"; m[k]??={platform:k,revenue:0}; m[k].revenue+=Number(o.sale_price||0); return m; },{})),[orders]);
-  async function signOut(){ await supabase.auth.signOut(); }
+  const stats=useMemo(()=>({...figures(orders,costs),inventoryValue:products.reduce((s,p)=>s+p.stock*p.buy_price,0),lowStock:products.filter(p=>p.stock>0&&p.stock<=3),outOfStock:products.filter(p=>!p.stock||p.stock<0)}),[orders,costs,products])
+  const [compact,collapse]=useState(false)
+  async function signOut(){ const {error}=await supabase.auth.signOut();if(error)notify(error.message,"error"); }
 
   return (
-    <div className="app pp-app">
+    <div className={"app pp-app "+(compact?"compact":"")}>
       <ToastStack toasts={toasts}/>
       {mobileMenu&&<button className="pp-scrim" aria-label="Close navigation" onClick={()=>setMobileMenu(false)}/>}
       <aside className={mobileMenu?"pp-sidebar open":"pp-sidebar"}>
-        <div className="pp-sidebar-brand"><span className="pp-logo"><TrendingUp size={20}/></span><b>ProfitsPilot</b><button className="pp-drawer-close" aria-label="Close menu" onClick={()=>setMobileMenu(false)}><X size={19}/></button></div>
+        <div className="pp-sidebar-brand"><button className="plain fold" aria-label="Toggle sidebar" title="Collapse or expand sidebar" onClick={()=>collapse(!compact)}><Mark/></button><b>ProfitsPilot</b><button className="pp-drawer-close" aria-label="Close menu" onClick={()=>setMobileMenu(false)}><X size={19}/></button></div>
         <div className="business-profile">
           {business?.logo_url ? <img className="business-logo" src={business.logo_url} alt={business.name}/> : <div className="business-logo-fallback">{initials(business?.name || "ProfitsPilot")}</div>}
           <div><h1>{business ? business.name : "ProfitsPilot"}</h1><p className="role-badge">Role: {myRole ? titleCase(myRole) : user.email}</p><small className="plan-badge">{isFounder ? "Founder Access" : plan.label}</small></div>
         </div>
         <div className="pp-nav-label">Workspace</div>
-        <Nav page={page} setPage={setPage} id="dashboard" icon={<Home/>} label="Dashboard"/>
+        <Nav page={page} setPage={setPage} id="dashboard" icon={<Home/>} label="Overview"/>
         <Nav page={page} setPage={setPage} id="orders" icon={<ShoppingCart/>} label="Sales"/>
-        <Nav page={page} setPage={setPage} id="costs" icon={<Receipt/>} label="Costs"/>
+        <Nav page={page} setPage={setPage} id="costs" icon={<Receipt/>} label="Expenses"/>
         <Nav page={page} setPage={setPage} id="recurring" icon={<CalendarClock/>} label="Recurring"/>
         <Nav page={page} setPage={setPage} id="products" icon={<Boxes/>} label="Inventory"/>
         <div className="pp-nav-label">Relationships</div>
@@ -460,15 +415,15 @@ function DashboardApp({user}){
       <MobileNav page={page} setPage={setPage} onMenu={()=>setMobileMenu(v=>!v)}/>
 
       <main>
-          <AppTopBar page={page} setPage={setPage} business={business} plan={plan} isFounder={isFounder} theme={theme} setTheme={setTheme}/>
+          <AppTopBar records={{products,orders,customers}} page={page} setPage={setPage} business={business} plan={plan} isFounder={isFounder} theme={theme} setTheme={setTheme}/>
         {loadWarning&&<p role="alert" className="pp-load-warning">{loadWarning} <button className="secondary" onClick={loadData}>Retry</button></p>}
-        {loading ? <p>Loading your data...</p> : error ? (needsBusiness?<CreateBusiness user={user} reload={loadData} message={error}/>:<section className="card" role="alert"><h2>Unable to load workspace</h2><p>{error}</p><button onClick={loadData}><RefreshCcw size={16}/> Retry</button></section>) : <>
-          {page==="dashboard" && <HomePage stats={stats} chartData={chartData} platformData={platformData} products={products} activity={activity} business={business} plan={plan} orders={orders} costs={costs} setPage={setPage} myRole={myRole}/>}
-          {page==="orders" && <Orders user={user} business={business} myRole={myRole} orders={orders} products={products} customers={customers} reload={loadData} writeActivity={writeActivity} notify={notify} plan={plan}/>}
+        {loading ? <div className="skeleton" role="status">Loading workspace…</div> : error ? (needsBusiness?<CreateBusiness user={user} reload={loadData} message={error}/>:<section className="card" role="alert"><h2>Unable to load workspace</h2><p>{error}</p><button onClick={loadData}><RefreshCcw size={16}/> Retry</button></section>) : <>
+          {focusId&&<div className="row card">Showing search result<button onClick={()=>focusRecord("")}>Show all</button></div>}{page==="dashboard" && <HomePage user={user} stats={stats} products={products} activity={activity} business={business} plan={plan} orders={orders} costs={costs} setPage={setPage} myRole={myRole}/>}
+          {page==="orders" && <Orders focusId={focusId} user={user} business={business} myRole={myRole} orders={orders} products={products} customers={customers} reload={loadData} writeActivity={writeActivity} notify={notify} plan={plan}/>}
           {page==="costs" && <Costs user={user} business={business} myRole={myRole} costs={costs} reload={loadData} writeActivity={writeActivity} notify={notify}/>}
           {page==="recurring" && <RecurringExpenses user={user} business={business} myRole={myRole} recurringExpenses={recurringExpenses} reload={loadData} writeActivity={writeActivity} notify={notify}/>} 
-          {page==="products" && <Products user={user} business={business} myRole={myRole} products={products} stockMovements={stockMovements} reload={loadData} writeActivity={writeActivity} notify={notify} plan={plan}/>}
-          {page==="customers" && <Customers user={user} business={business} myRole={myRole} customers={customers} orders={orders} reload={loadData} writeActivity={writeActivity} notify={notify} plan={plan}/>}
+          {page==="products" && <Products orders={orders} user={user} business={business} myRole={myRole} products={products} focusId={focusId} stockMovements={stockMovements} reload={loadData} writeActivity={writeActivity} notify={notify} plan={plan}/>}
+          {page==="customers" && <Customers setPage={setPage} user={user} business={business} myRole={myRole} customers={customers.filter(c=>!focusId||c.id===focusId)} orders={orders} reload={loadData} writeActivity={writeActivity} notify={notify} plan={plan}/>}
           {page==="suppliers" && <Suppliers user={user} business={business} myRole={myRole} suppliers={suppliers} reload={loadData} writeActivity={writeActivity} notify={notify}/>} 
           {page==="invoices" && <Invoices user={user} business={business} myRole={myRole} invoices={invoices} orders={orders} customers={customers} products={products} reload={loadData} writeActivity={writeActivity} notify={notify} plan={plan} setPage={setPage}/>} 
           {page==="analytics" && <Analytics products={products} orders={orders} costs={costs} stats={stats} business={business} plan={plan} setPage={setPage}/>}
@@ -489,7 +444,7 @@ function DashboardApp({user}){
 }
 
 
-function AppTopBar({page,setPage,business,plan,isFounder,theme,setTheme}){
+function AppTopBar({records,page,setPage,business,plan,isFounder,theme,setTheme}){
   return (
     <div className="app-topbar glass-topbar">
       <div className="topbar-left">
@@ -497,7 +452,7 @@ function AppTopBar({page,setPage,business,plan,isFounder,theme,setTheme}){
         <span className="topbar-chip">{plan?.label || "Free"} Plan</span>
         {isFounder && <span className="topbar-chip founder">Founder</span>}
       </div>
-      <div className="topbar-actions">
+      <div className="topbar-actions"><Finder {...records} isFounder={isFounder} setPage={setPage}/>
         <button className="circle-tab" title="Help" onClick={()=>{setPage("help"); smoothScrollTop();}}><HelpCircle size={18}/></button>
         <button className="circle-tab" title="Notifications" onClick={()=>{setPage("notifications"); smoothScrollTop();}}><BellRing size={18}/></button>
         <button className="circle-tab primary-circle" title="Settings" onClick={()=>{setPage("settings"); smoothScrollTop();}}><Settings2 size={18}/></button>
@@ -510,85 +465,57 @@ function AppTopBar({page,setPage,business,plan,isFounder,theme,setTheme}){
 function MobileNav({page,setPage,onMenu}){ const items=[["dashboard",<Home/>,"Home"],["orders",<ShoppingCart/>,"Sales"],["products",<Boxes/>,"Stock"],["costs",<Receipt/>,"Costs"]]; return <nav className="mobile-nav" aria-label="Mobile navigation">{items.map(([id,icon,label])=><button key={id} aria-current={page===id?"page":undefined} className={page===id?"active":""} onClick={()=>setPage(id)}>{icon}<span>{label}</span></button>)}<button onClick={onMenu} aria-label="All pages"><Menu/><span>More</span></button></nav>; }
 
 function ToastStack({toasts}){ return <div className="toast-stack">{toasts.map(t=><div key={t.id} className={`toast ${t.type}`}>{t.message}</div>)}</div>; }
-function Nav({page,setPage,id,icon,label}){ return <button className={page===id?"nav active":"nav"} aria-current={page===id?"page":undefined} onClick={()=>setPage(id)}>{icon}{label}</button>; }
+function Nav({page,setPage,id,icon,label}){ return <button aria-label={label} title={label} className={page===id?"nav active":"nav"} aria-current={page===id?"page":undefined} onClick={()=>setPage(id)}>{icon}{label}</button>; }
 function Header({title,note}){ return <header><h1>{title}</h1><p>{note}</p></header>; }
 function Stat({label,value,trend}){ return <section className="stat"><div className="stat-top"><span>{label}</span><TrendingUp size={18}/></div><strong>{value}</strong>{trend&&<small>{trend}</small>}</section>; }
 
 function CreateBusiness({user,reload,message}){ const [name,setName]=useState(""),[err,setErr]=useState(""); async function createBusiness(){ setErr(""); if(!name.trim()){setErr("Enter a business name.");return;} const result=await supabase.rpc("create_business_for_current_user",{business_name:name.trim()}); if(result.error){setErr(result.error.message);return;} setName(""); reload(); } return <section className="card"><h2>Create your own business</h2><p>{message||"You are not currently part of a business."}</p>{err&&<p className="error">{err}</p>}<div className="form"><input placeholder="Business name" value={name} onChange={e=>setName(e.target.value)}/><button onClick={createBusiness}>Create business</button></div></section>; }
 
-function HomePage({stats,chartData,platformData,products,activity,business,plan,orders,costs,setPage,myRole}){
-  const alerts = [
-    ...stats.outOfStock.map(p=>({level:"critical",type:"Unavailable",name:p.name,detail:"Replenish or hide this item from your catalogue."})),
-    ...stats.lowStock.map(p=>({level:"warning",type:"Low Quantity",name:p.name,detail:`Only ${p.stock} remaining.`}))
-  ].slice(0,6);
-
-  const monthRevenue = orders.filter(o=>String(o.order_date||"").slice(0,7)===new Date().toISOString().slice(0,7)).reduce((s,o)=>s+Number(o.sale_price||0),0);
-  const todayRevenue = orders.filter(o=>o.order_date===today()).reduce((s,o)=>s+Number(o.sale_price||0),0);
-
-  return (
-    <>
-      <section className="pp-overview-heading">
-        <div><p className="pp-kicker">{new Date().toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"})}</p><h1>Overview</h1><p>Here’s how {business?.name || "your business"} is performing.</p></div>
-        {canAddRole(myRole)&&<div className="pp-quick-actions"><button className="secondary" onClick={()=>setPage("products")}><Boxes size={17}/> Add product</button><button onClick={()=>setPage("orders")}><Plus size={17}/> Record sale</button></div>}
-      </section>
-      <div className="pp-period"><span>All-time business totals</span><span>{stats.totalOrders} recorded orders</span></div>
-      <div className="grid kpi-grid">
-        <Stat label="Revenue" value={money(stats.revenue,business.currency)} trend="Total sales recorded"/>
-        <Stat label="Net Profit" value={money(stats.profit,business.currency)} trend={`${stats.margin.toFixed(1)}% margin`}/>
-        <Stat label="Weekly Profit" value={money(stats.weeklyProfit,business.currency)} trend="Last 7 days"/>
-        <Stat label="Inventory Value" value={money(stats.inventoryValue,business.currency)} trend={`${products.length}/${plan.maxProducts===99999?"∞":plan.maxProducts} products`}/>
-      </div>
-
-      <section className="professional-alerts card">
-        <div className="section-head">
-          <div>
-            <h2>Inventory alerts</h2>
-            <p>Products that need attention.</p>
-          </div>
-          <span className={alerts.length ? "risk-pill warning" : "risk-pill safe"}>{alerts.length ? `${alerts.length} alert${alerts.length>1?"s":""}` : "All clear"}</span>
-        </div>
-        {alerts.length ? (
-          <div className="alert-grid">
-            {alerts.map((a,i)=>(
-              <div className={`alert-tile ${a.level}`} key={i}>
-                <AlertTriangle size={18}/>
-                <div><b>{a.name}</b><span>{a.type}</span><p>{a.detail}</p></div>
-              </div>
-            ))}
-          </div>
-        ) : <p className="muted">No urgent inventory issues right now.</p>}
-      </section>
-
-      <div className="dashboard-split">
-        <section className="card chart-card">
-          <div className="section-head"><h2>Profit Trend</h2><span className="mini-label">Recorded activity</span></div>
-          {chartData.length===0?<div className="pp-empty"><TrendingUp size={30}/><b>No sales or costs recorded yet</b><span>Record your first transaction to see trends.</span><button className="secondary" onClick={()=>setPage("orders")}>View sales</button></div>:<ResponsiveContainer width="100%" height={260}>
-            <LineChart data={chartData}>
-              <XAxis dataKey="date"/>
-              <YAxis/>
-              <Tooltip formatter={v=>money(v,business.currency)}/>
-              <Line type="monotone" dataKey="profit" stroke="#127c65" strokeWidth={3}/>
-            </LineChart>
-          </ResponsiveContainer>}
-        </section>
-
-        <section className="card chart-card">
-          <div className="section-head"><h2>Sales Channels</h2><span className="mini-label">Platforms</span></div>
-          {platformData.length===0?<div className="pp-empty"><BarChart3 size={30}/><b>No sales channels yet</b><span>Channels appear when you record sales.</span></div>:<ResponsiveContainer width="100%" height={260}>
-            <BarChart data={platformData}>
-              <XAxis dataKey="platform"/>
-              <YAxis/>
-              <Tooltip formatter={v=>money(v,business.currency)}/>
-              <Bar dataKey="revenue" fill="#127c65" radius={[5,5,0,0]}/>
-            </BarChart>
-          </ResponsiveContainer>}
-        </section>
-      </div>
-
-      <SmartInsights stats={stats} orders={orders || []} costs={costs || []} business={business} plan={plan}/><GoalTracker stats={stats} business={business}/>
-      <ActivityFeed activity={activity}/>
-    </>
-  );
+function Plot({data,currency}){
+ return <><div className="legend"><span>Revenue</span><span>Profit</span></div><ResponsiveContainer width="100%" height={210}><AreaChart data={data} margin={{left:6,right:16,top:12}}><defs><linearGradient id="wash" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#129571" stopOpacity=".23"/><stop offset="1" stopColor="#129571" stopOpacity="0"/></linearGradient></defs><CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="3 4"/><XAxis dataKey="date" fontSize={11} axisLine={false} tickLine={false} minTickGap={28} tickFormatter={s=>s.length===10?s.slice(5).split("-").reverse().join("/"):s}/><YAxis width={45} fontSize={11} axisLine={false} tickLine={false} tickFormatter={n=>Intl.NumberFormat("en",{notation:"compact"}).format(n)}/><Tooltip contentStyle={{background:"var(--panel)",border:"1px solid var(--line)",borderRadius:10}} formatter={n=>money(n,currency)}/>{["revenue","profit"].map((k,i)=><Area key={k} type="linear" dataKey={k} name={i?"Profit":"Revenue"} stroke={i?"#7484dc":"#129571"} fill={i?"transparent":"url(#wash)"} isAnimationActive={false} strokeWidth={2.5} dot={data.length===1}/>)}</AreaChart></ResponsiveContainer></>
+}
+function HomePage({stats,products,activity,business,plan,orders,costs,setPage,myRole,user}){
+ const [range,setRange]=useState("30"),[from,setFrom]=useState(today(-29)),[to,setTo]=useState(today())
+ const key="pp-layout-"+business.id+"-"+user.id
+ const [hidden,hide]=useState(()=>{try{return JSON.parse(localStorage.getItem(key))||[]}catch{return []}})
+ const end=range==="custom"?to:today(), start=range==="custom"?from:range==="all"?"":today(1-Number(range))
+ const days=(Date.parse(end)-Date.parse(start))/86400000+1
+ const shift=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10)
+ const valid=range!=="custom"||days>=1&&days<=3660
+ const filter=(a,k,prior=false)=>a.filter(r=>range==="all"||valid&&r[k]>=(prior?shift(start,-days):start)&&r[k]<=(prior?shift(start,-1):end))
+ const sales=filter(orders,"order_date"),spend=filter(costs,"cost_date"),now=figures(sales,spend),prev=figures(filter(orders,"order_date",true),filter(costs,"cost_date",true))
+ const cash=v=>money(v,business.currency)
+ const dates=new Set([...sales.map(o=>o.order_date),...spend.map(c=>c.cost_date)])
+ if(valid&&days<=366)for(let i=0;i<days;i++)dates.add(shift(start,i))
+ const points=[...dates].sort().map(date=>({date,...figures(sales.filter(o=>o.order_date===date),spend.filter(c=>c.cost_date===date))}))
+ const blocks=["Performance","Stock alerts","Recent sales","Activity","Profit goal","Coach"]
+ const show=t=>!hidden.includes(t)
+ return <><div className="row heading"><h1>Overview</h1><div className="tools"><details className="layout"><summary>Customise</summary><section className="card">{blocks.map(t=><label key={t}><input type="checkbox" checked={show(t)} onChange={()=>{const h=show(t)?[...hidden,t]:hidden.filter(v=>v!==t);hide(h);localStorage.setItem(key,JSON.stringify(h))}}/>{t}</label>)}</section></details>
+ <select aria-label="Reporting period" value={range} onChange={e=>setRange(e.target.value)}>{[7,30,90].map(n=><option key={n} value={n}>Last {n} days</option>)}<option value="all">All time</option><option value="custom">Custom dates</option></select>
+ {canAddRole(myRole)&&<><button onClick={()=>setPage("orders")}>+ Sale</button><button className="secondary" onClick={()=>setPage("costs")}>+ Expense</button><button className="secondary" onClick={()=>setPage("products")}>+ Product</button></>}</div></div>
+ {range==="custom"&&<div className="tools">From <input aria-label="From" type="date" value={from} onChange={e=>setFrom(e.target.value)}/> To <input aria-label="To" type="date" value={to} onChange={e=>setTo(e.target.value)}/></div>}
+ {!valid?<p role="alert">Select a valid period of up to 3,660 days.</p>:<>
+ {(now.missing>0||range!=="all"&&prev.missing>0)&&<p className="pp-load-warning">{now.missing} sales in this period and {range==="all"?0:prev.missing} in the prior period lack unit costs. Profit and margin are provisional. Check older stock purchases in Expenses to avoid double-counting.<button onClick={()=>setPage("orders")}>Review</button></p>}
+ <div className="grid">{[["Revenue","revenue"],["Net profit","profit"],["Expenses","costTotal"],["Margin","margin"]].map(([label,k])=><section key={k} className="stat"><span>{label}</span><strong>{k==="margin"?now.revenue>0?now.margin.toFixed(1)+"%":"—":cash(now[k])}</strong><small>{range==="all"?"All time":k==="margin"&&(!prev.revenue||!now.revenue)?"No comparison":(now[k]>prev[k]?"+":"")+(k==="margin"?(now[k]-prev[k]).toFixed(1)+" pp":cash(now[k]-prev[k]))+" vs prior period"}</small></section>)}</div>
+ <div className="dashboard-split">{show("Performance")&&<section className="card"><h2>Performance</h2>{sales.length+spend.length?<Plot data={points} currency={business.currency}/>:<div className="pp-empty">No transactions in this period.</div>}<small>Goods {cash(now.goods)} · Fees & shipping {cash(now.fees)} · Refunds {cash(now.refunds)}</small></section>}
+ {show("Stock alerts")&&<section className="card"><div className="row"><h2>Stock alerts</h2><button className="secondary" onClick={()=>setPage("products")}>View inventory</button></div><p>Current value {cash(stats.inventoryValue)}</p>{[...stats.outOfStock,...stats.lowStock].slice(0,5).map(p=><div className="line row" key={p.id}><b>{p.name}</b><span className="stock low">{p.stock||0} left</span></div>)}{!stats.lowStock.length&&!stats.outOfStock.length&&<p>No low stock alerts.</p>}</section>}</div>
+ {show("Recent sales")&&<section className="card"><h2>Recent sales</h2>{sales.slice().sort((a,b)=>b.order_date.localeCompare(a.order_date)).slice(0,5).map(o=><div key={o.id} className="line row"><span>{o.product} · {o.quantity}</span><small>{o.order_date}</small><b>{cash(o.sale_price-(o.pp_refund||0))}</b></div>)}{!sales.length&&<p>No sales in this period.</p>}</section>}
+ {show("Activity")&&<ActivityFeed activity={activity}/>}
+ {show("Profit goal")&&<GoalTracker business={business} stats={now}/>}
+ {show("Coach")&&plan.ai&&<SmartInsights business={business} stats={{...stats,...now}} orders={sales} costs={spend} plan={plan}/>}</>}</>
+}
+function Finder({setPage,products,orders,customers,isFounder}){
+ const [open,toggle]=useState(false),[q,query]=useState("")
+ useEffect(()=>{const key=e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();toggle(true)}if(e.key==="Escape")toggle(false)};window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key)},[])
+ const pages={dashboard:"Overview",products:"Inventory",orders:"Sales",costs:"Expenses",recurring:"Recurring",customers:"Customers",suppliers:"Suppliers",analytics:"Analytics",reports:"Reports",invoices:"Invoices",catalogue:"Catalogue",team:"Team",billing:"Billing",settings:"Settings",help:"Help",integrations:"Integrations",notifications:"Notifications",...(isFounder?{founder:"Founder",adminPayments:"Admin payments"}:{})}
+ const results=[...Object.entries(pages),...products.map(p=>["products",p.name+" · "+(p.sku||""),p.id]),...orders.map(o=>["orders",o.product+" · "+o.order_date,o.id]),...customers.map(c=>["customers",c.name+" · "+c.email,c.id])].filter(([id,t])=>t.toLowerCase().includes(q.toLowerCase())).slice(0,10)
+ const go=(id,record)=>{setPage(id,record);toggle(false);query("")}
+ return <><button className="secondary find" aria-label="Search workspace" onClick={()=>toggle(true)}><Search size={17}/><span>Search · Ctrl K</span></button>{open&&<Modal title="Search workspace" close={()=>toggle(false)}><input autoFocus placeholder="Search pages, products, sales or customers" value={q} onChange={e=>query(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&results.length)go(results[0][0],results[0][2])}}/>{results.map(([id,t,record],i)=><button key={i} className="secondary row" onClick={()=>go(id,record)}>{t}<small>{pages[id]}</small></button>)}{!results.length&&<p>No matches</p>}</Modal>}</>
+}
+function Modal({title,close,children}){
+ const ref=React.useRef(null)
+ useEffect(()=>{ref.current.showModal();ref.current.querySelector("input")?.focus()},[])
+ return <dialog ref={ref} onCancel={close} className="drawer"><div className="row"><h2>{title}</h2><button aria-label="Close" className="secondary" onClick={close}><X size={18}/></button></div>{children}</dialog>
 }
 
 function SmartInsights({stats,orders,costs,business,plan}){
@@ -620,7 +547,7 @@ function SmartInsights({stats,orders,costs,business,plan}){
       const res = await fetch("/api/ai-coach",{
         method:"POST",
         headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({question:q,stats,forecast,recentOrders:orders.slice(-20),recentCosts:costs.slice(-20),businessName:business?.name,currency:business?.currency})
+        body:JSON.stringify({question:q,stats:{...stats,lowStock:stats.lowStock.length,outOfStock:stats.outOfStock.length},forecast,recentOrders:orders.slice(0,20).map(({order_date,quantity,sale_price,fees,shipping,pp_unit_cost,pp_refund})=>({order_date,quantity,sale_price,fees,shipping,pp_unit_cost,pp_refund})),recentCosts:costs.slice(0,20).map(({cost_date,amount,pp_stock_purchase})=>({cost_date,amount,pp_stock_purchase})),businessName:business?.name,currency:business?.currency})
       });
       const data = await res.json().catch(()=>({}));
       const finalAnswer = formatAIText(data.answer || buildLocalAdvice(q));
@@ -668,75 +595,60 @@ function SmartInsights({stats,orders,costs,business,plan}){
 
 function ActivityFeed({activity}){ return <section className="card"><h2>Recent Activity</h2>{activity.length===0?<p>No recent activity yet.</p>:<div className="activity-feed">{activity.map(a=><div className="activity-item" key={a.id}><div className="activity-dot"/><div><strong>{a.action}</strong><p>{a.details}</p><small>{new Date(a.created_at).toLocaleString()}</small></div></div>)}</div>}</section>; }
 
-function Orders({user,business,myRole,orders,products,customers,reload,writeActivity,notify,plan}){
-  const [editing,setEditing]=useState(null);
-  const [f,setF]=useState({order_date:today(),product:"",platform:"",quantity:1,sale_price:"",fees:"",shipping:"",customer_name:"",customer_email:""});
-  const canAdd=canAddRole(myRole), canDelete=canDeleteRole(myRole), canEdit=canAddRole(myRole);
-
-  function startEdit(row){ setEditing(row.id); setF({order_date:row.order_date||today(),product:row.product||"",platform:row.platform||"",quantity:row.quantity||1,sale_price:row.sale_price||"",fees:row.fees||"",shipping:row.shipping||"",customer_name:row.customer_name||"",customer_email:row.customer_email||""}); }
-  function resetForm(){ setEditing(null); setF({order_date:today(),product:"",platform:"",quantity:1,sale_price:"",fees:"",shipping:"",customer_name:"",customer_email:""}); }
-
-  async function maybeSaveCustomer(){
-    if(!plan.customers || !f.customer_email.trim()) return;
-    const exists = customers.find(c=>String(c.email||"").toLowerCase()===f.customer_email.trim().toLowerCase());
-    if(exists) return;
-    await supabase.from("customers").insert({business_id:business.id,user_id:user.id,name:f.customer_name,email:f.customer_email});
-  }
-
-  async function save(){
-    if(!business||!canAdd) return;
-    const qtySold=Number(f.quantity||1);
-    if(!f.product.trim()||!f.order_date||!Number.isInteger(qtySold)||qtySold<1||f.sale_price===""||![f.sale_price,f.fees,f.shipping].every(v=>Number.isFinite(Number(v))&&Number(v)>=0)){notify("Enter a product, valid quantity and non-negative sale price, fees and shipping.","error");return;}
-    const selectedProduct=products.find(p=>p.name===f.product);
-    if(!editing&&selectedProduct&&qtySold>Number(selectedProduct.stock||0)){notify("Not enough inventory available.","error");return;}
-
-    const orderData = {...f, quantity:Number(f.quantity||1), sale_price:Number(f.sale_price||0), fees:Number(f.fees||0), shipping:Number(f.shipping||0)};
-
-    if(editing){
-      const result=await supabase.from("orders").update(orderData).eq("id",editing);
-      if(result.error){notify(result.error.message,"error");return;}
-      await writeActivity("Updated order",`${f.product||"Order"} was edited`);
-      notify("Order updated.");
-    } else {
-      const result=await supabase.from("orders").insert({...orderData,user_id:user.id,business_id:business.id});
-      if(result.error){notify(result.error.message,"error");return;}
-      if(selectedProduct){
-        const newStock=Number(selectedProduct.stock||0)-qtySold;
-        const stockResult=await supabase.from("products").update({stock:newStock}).eq("id",selectedProduct.id);
-        if(stockResult.error) notify("Order saved, but inventory could not update.","error");
-      }
-      await maybeSaveCustomer();
-      await writeActivity("Added sale",`${f.product||"Product"} sold x${qtySold}`);
-      notify("Sale added and inventory updated.");
-    }
-    resetForm(); reload();
-  }
-
-  async function del(id){ if(!canDelete)return; if(!window.confirm("Delete this record? This cannot be undone."))return; const result=await supabase.from("orders").delete().eq("id",id).eq("business_id",business.id); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Deleted order",`Order ${id} was deleted`); notify("Order deleted."); reload(); }
-
-  return <><Header title="Sales / Orders" note={canAdd?"Add sales, customers, and automatically update inventory.":"Read-only access."}/>
-    {canAdd&&<section className="card form"><input type="date" value={f.order_date} onChange={e=>setF({...f,order_date:e.target.value})}/><select value={f.product} onChange={e=>setF({...f,product:e.target.value})}><option value="">Product</option>{products.map(p=><option key={p.id} value={p.name}>{p.name} — Inventory: {p.stock}</option>)}</select><input placeholder="Platform" value={f.platform} onChange={e=>setF({...f,platform:e.target.value})}/><input type="number" placeholder="Qty" value={f.quantity} onChange={e=>setF({...f,quantity:e.target.value})}/><input type="number" placeholder="Sale price" value={f.sale_price} onChange={e=>setF({...f,sale_price:e.target.value})}/><input type="number" placeholder="Fees" value={f.fees} onChange={e=>setF({...f,fees:e.target.value})}/><input type="number" placeholder="Shipping" value={f.shipping} onChange={e=>setF({...f,shipping:e.target.value})}/>{plan.customers&&<><input placeholder="Customer name" value={f.customer_name} onChange={e=>setF({...f,customer_name:e.target.value})}/><input placeholder="Customer email" value={f.customer_email} onChange={e=>setF({...f,customer_email:e.target.value})}/></>}<button onClick={save}><PlusCircle size={16}/>{editing?"Save order":"Add sale"}</button>{editing&&<button className="secondary" onClick={resetForm}>Cancel edit</button>}</section>}
-    <EditableTable rows={orders} cols={["order_date","product","platform","quantity","sale_price","fees","shipping","customer_name"]} onEdit={canEdit?startEdit:null} onDelete={canDelete?del:null}/>
-  </>;
+function Orders({focusId,user,business,myRole,orders,products,customers,reload,writeActivity,notify,plan}){
+ const fresh=()=>({id:crypto.randomUUID(),order_date:today(),quantity:1,sale_price:"",fees:0,shipping:0,pp_unit_cost:"",pp_refund:0,pp_returned:0,platform:"",customer_name:"",customer_email:""})
+ const [f,set]=useState(fresh),[editing,edit]=useState(false),[busy,lock]=useState(false),[missing,review]=useState(false)
+ const legacy=editing&&!f.pp_product_id
+ const reset=()=>{set(fresh());edit(false)}
+ const field=(name,label,type="number")=><label>{label}<input type={type} required={type==="number"&&!(legacy&&name==="pp_unit_cost")||type==="date"} min={type==="number"?(name==="quantity"?1:0):undefined} step={type==="number"?(["quantity","pp_returned"].includes(name)?1:0.01):undefined} disabled={legacy&&["quantity","pp_returned"].includes(name)} value={f[name]??""} onChange={e=>set({...f,[name]:e.target.value})}/></label>
+ async function save(operation,data){
+  if(busy)return
+  if(operation==="delete"&&!confirm(data.pp_product_id?"Delete this sale and restore its outstanding units to stock?":"Delete this older sale? No stock adjustment will be made."))return
+  if(operation!=="delete"&&(+data.pp_returned>+data.quantity||+data.pp_refund>+data.sale_price))return notify("Returns or refunds exceed the original sale.","error")
+  lock(true)
+  try{
+   const payload={...data,pp_unit_cost:data.pp_unit_cost===""?null:data.pp_unit_cost}
+   const result=await supabase.rpc("pp_record_sale",{b:business.id,operation,payload})
+   if(result.error)throw result.error
+   reset()
+   notify(operation==="delete"?"Sale deleted.":"Sale saved.")
+   if(operation==="add"&&plan.customers&&data.customer_email&&!customers.some(c=>c.email?.toLowerCase()===data.customer_email.toLowerCase())){
+    const {error}=await supabase.from("customers").insert({business_id:business.id,user_id:user.id,name:data.customer_name,email:data.customer_email})
+    if(error)notify("Sale saved. Customer could not be added.","error")
+   }
+   await writeActivity("Sale "+operation,String(data.order_date))
+   reload()
+  }catch(e){notify(e.message||"Unable to confirm. Refresh before retrying.","error")}finally{lock(false)}
+ }
+ return <><Header title="Sales" note="Use the total for the whole order. Refunds adjust the original sale date. Only returned units go back into stock."/>
+ {canAddRole(myRole)&&<form className="card fields" onSubmit={e=>{e.preventDefault();save(editing?"edit":"add",f)}}>
+ {field("order_date","Sale date","date")}
+ <label>Product<select required disabled={legacy} value={f.pp_product_id||""} onChange={e=>{const p=products.find(p=>p.id===e.target.value);set({...f,pp_product_id:p?.id,pp_unit_cost:p?.buy_price??""})}}><option value="">{legacy?f.product:"Select product"}</option>{products.map(p=><option key={p.id} value={p.id}>{p.name} · {p.sku||p.id.slice(0,6)} · {p.stock} left</option>)}</select></label>
+ {field("platform","Channel","text")}{field("quantity","Units")}{field("sale_price","Order total")}{field("pp_unit_cost","Cost per unit")}{field("fees","Fees")}{field("shipping","Shipping")}{field("pp_refund","Refund total")}{field("pp_returned","Units restocked")}
+ {plan.customers&&<>{field("customer_name","Customer","text")}{field("customer_email","Customer email","email")}</>}
+ {legacy&&<small>Unlinked historical sale. Stock remains unchanged. Enter a verified cost only once.</small>}
+ <button disabled={busy}>{editing?"Save changes":"Record sale"}</button>{editing&&<button type="button" className="secondary" onClick={reset}>Cancel</button>}</form>}
+ <label className="tools"><input type="checkbox" checked={missing} onChange={e=>review(e.target.checked)}/> Missing unit costs only</label>
+ <EditableTable rows={orders.filter(o=>(!focusId||o.id===focusId)&&(!missing||o.pp_unit_cost==null))} cols={["order_date","product","platform","quantity","sale_price","pp_unit_cost","fees","shipping","pp_refund","pp_returned","customer_name"]} onEdit={canAddRole(myRole)&&!busy?o=>{set({...o,pp_refund:o.pp_refund??0,pp_returned:o.pp_returned??0,fees:o.fees??0,shipping:o.shipping??0});edit(true);smoothScrollTop()}:null} onDelete={canDeleteRole(myRole)&&!busy?id=>save("delete",orders.find(o=>o.id===id)):null}/></>
 }
 
 function Costs({user,business,myRole,costs,reload,writeActivity,notify}){
   const [editing,setEditing]=useState(null),[f,setF]=useState({cost_date:today(),website:"",category:"",description:"",amount:""});
   const canAdd=canAddRole(myRole),canDelete=canDeleteRole(myRole),canEdit=canAddRole(myRole);
-  function startEdit(row){setEditing(row.id);setF({cost_date:row.cost_date||today(),website:row.website||"",category:row.category||"",description:row.description||"",amount:row.amount||""});}
+  function startEdit(row){setEditing(row.id);setF({pp_stock_purchase:!!row.pp_stock_purchase,cost_date:row.cost_date||today(),website:row.website||"",category:row.category||"",description:row.description||"",amount:row.amount||""});}
   function resetForm(){setEditing(null);setF({cost_date:today(),website:"",category:"",description:"",amount:""});}
-  async function save(){ if(!business||!canAdd)return; if(!f.cost_date||!f.description.trim()||f.amount===""||!Number.isFinite(Number(f.amount))||Number(f.amount)<0){notify("Enter a description, date and valid non-negative amount.","error");return;} const costData={...f,amount:Number(f.amount)}; if(editing){const result=await supabase.from("costs").update(costData).eq("id",editing); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Updated cost",`${f.description||f.category||"Cost"} was edited`); notify("Cost updated.");} else {const result=await supabase.from("costs").insert({...costData,user_id:user.id,business_id:business.id}); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Added cost",`${f.description||f.category||"Cost"}: ${money(f.amount,business.currency)}`); notify("Cost added.");} resetForm();reload();}
+  const [saving,savingNow]=useState(false);async function save(){if(saving)return;savingNow(true);try{await saveOnce()}catch{notify("Could not confirm save. Refresh before retrying.","error")}finally{savingNow(false)}} async function saveOnce(){ if(!business||!canAdd)return; if(!f.cost_date||(!f.description.trim()&&!f.category.trim())||f.amount===""||!Number.isFinite(Number(f.amount))||Number(f.amount)<0){notify("Enter a description, date and valid non-negative amount.","error");return;} const costData={...f,amount:Number(f.amount)}; if(editing){const result=await supabase.from("costs").update(costData).eq("id",editing); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Updated cost",`${f.description||f.category||"Cost"} was edited`); notify("Cost updated.");} else {const result=await supabase.from("costs").insert({...costData,user_id:user.id,business_id:business.id}); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Added cost",`${f.description||f.category||"Cost"}: ${money(f.amount,business.currency)}`); notify("Cost added.");} resetForm();reload();}
   async function del(id){if(!canDelete)return; if(!window.confirm("Delete this record? This cannot be undone."))return; const result=await supabase.from("costs").delete().eq("id",id).eq("business_id",business.id); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Deleted cost",`Cost ${id} was deleted`); notify("Cost deleted."); reload();}
-  return <><Header title="Costs" note={canAdd?"Track purchases, postage, packaging, ads, and website costs.":"Read-only access."}/>{canAdd&&<section className="card form"><input type="date" value={f.cost_date} onChange={e=>setF({...f,cost_date:e.target.value})}/><input placeholder="Website" value={f.website} onChange={e=>setF({...f,website:e.target.value})}/><input placeholder="Category" value={f.category} onChange={e=>setF({...f,category:e.target.value})}/><input placeholder="Description" value={f.description} onChange={e=>setF({...f,description:e.target.value})}/><input type="number" placeholder="Amount" value={f.amount} onChange={e=>setF({...f,amount:e.target.value})}/><button onClick={save}><PlusCircle size={16}/>{editing?"Save cost":"Add cost"}</button>{editing&&<button className="secondary" onClick={resetForm}>Cancel edit</button>}</section>}<EditableTable rows={costs} cols={["cost_date","website","category","description","amount"]} onEdit={canEdit?startEdit:null} onDelete={canDelete?del:null}/></>;
+  return <><Header title="Expenses" note={canAdd?"Track purchases, postage, packaging, ads, and website costs.":"Read-only access."}/>{canAdd&&<section className="card form"><input type="date" value={f.cost_date} onChange={e=>setF({...f,cost_date:e.target.value})}/><label><input type="checkbox" checked={!!f.pp_stock_purchase} onChange={e=>setF({...f,pp_stock_purchase:e.target.checked})}/> Stock purchase already covered by unit costs (exclude from profit)</label><input placeholder="Website" value={f.website} onChange={e=>setF({...f,website:e.target.value})}/><input placeholder="Category" value={f.category} onChange={e=>setF({...f,category:e.target.value})}/><input placeholder="Description" value={f.description} onChange={e=>setF({...f,description:e.target.value})}/><input type="number" placeholder="Amount" value={f.amount} onChange={e=>setF({...f,amount:e.target.value})}/><button disabled={saving} onClick={save}><PlusCircle size={16}/>{editing?"Save cost":"Add cost"}</button>{editing&&<button className="secondary" onClick={resetForm}>Cancel edit</button>}</section>}<EditableTable rows={costs} cols={["cost_date","website","category","description","amount","pp_stock_purchase"]} onEdit={canEdit?startEdit:null} onDelete={canDelete?del:null}/></>;
 }
 
-function Products({user,business,myRole,products,stockMovements,reload,writeActivity,notify,plan}){
+function Products({focusId,orders,user,business,myRole,products,stockMovements,reload,writeActivity,notify,plan}){
   const [editing,setEditing]=useState(null),[imageFile,setImageFile]=useState(null),[search,setSearch]=useState(""),[quickSku,setQuickSku]=useState("");
   const [f,setF]=useState({name:"",sku:"",stock:"",buy_price:"",sell_price:"",supplier:"",image_url:""});
   const [cameraOpen,setCameraOpen]=useState(false);
-  const [videoStream,setVideoStream]=useState(null);
+  const [videoStream,setVideoStream]=useState(null); useEffect(()=>()=>videoStream?.getTracks().forEach(t=>t.stop()),[videoStream]);
   const canAdd=canAddRole(myRole),canDelete=canDeleteRole(myRole),canEdit=canAddRole(myRole);
-  const filteredProducts=useMemo(()=>{const q=(search||quickSku).toLowerCase();return products.filter(p=>String(p.name||"").toLowerCase().includes(q)||String(p.sku||"").toLowerCase().includes(q)||String(p.supplier||"").toLowerCase().includes(q));},[products,search,quickSku]);
+  const filteredProducts=useMemo(()=>{const q=(quickSku||search).toLowerCase();return products.filter(p=>String(p.name||"").toLowerCase().includes(q)||String(p.sku||"").toLowerCase().includes(q)||String(p.supplier||"").toLowerCase().includes(q));},[products,search,quickSku]);
 
 
   async function scanWithCamera(){
@@ -750,16 +662,16 @@ function Products({user,business,myRole,products,stockMovements,reload,writeActi
       setCameraOpen(true);
       setTimeout(async ()=>{
         const video = document.getElementById("barcode-video");
-        if(!video) return;
+        if(!video){stream.getTracks().forEach(t=>t.stop());return;}
         video.srcObject = stream;
-        await video.play();
-        const detector = new BarcodeDetector({formats:["ean_13","ean_8","code_128","code_39","upc_a","upc_e"]});
+        await video.play().catch(()=>{});if(video.paused){stream.getTracks().forEach(t=>t.stop());setCameraOpen(false);return;}
+        const detector = new BarcodeDetector();
         const loop = async ()=>{
-          if(!video || video.paused || video.ended) return;
+          if(!video.isConnected||video.paused||video.ended){stream.getTracks().forEach(t=>t.stop());return;}
           const codes = await detector.detect(video).catch(()=>[]);
           if(codes.length){
             setF(prev=>({...prev,sku:codes[0].rawValue}));
-            notify("Barcode scanned.");
+            stream.getTracks().forEach(t=>t.stop());notify("Barcode scanned.");
             stopCamera();
             return;
           }
@@ -777,18 +689,41 @@ function Products({user,business,myRole,products,stockMovements,reload,writeActi
     setCameraOpen(false);
   }
 
-  function startEdit(row){setEditing(row.id);setImageFile(null);setF({name:row.name||"",sku:row.sku||"",stock:row.stock||"",buy_price:row.buy_price||"",sell_price:row.sell_price||"",supplier:row.supplier||"",image_url:row.image_url||""});}
+  function startEdit(row){setEditing(row.id);setImageFile(null);setF({pp_category:row.pp_category||"",name:row.name||"",sku:row.sku||"",stock:row.stock||"",buy_price:row.buy_price||"",sell_price:row.sell_price||"",supplier:row.supplier||"",image_url:row.image_url||""});}
   function resetForm(){setEditing(null);setImageFile(null);setF({name:"",sku:"",stock:"",buy_price:"",sell_price:"",supplier:"",image_url:""});}
   async function uploadImage(){ if(!imageFile)return f.image_url; const safeName=imageFile.name.replace(/[^a-zA-Z0-9.-]/g,"_"); const filePath=`${business.id}/${Date.now()}-${safeName}`; const up=await supabase.storage.from("product-images").upload(filePath,imageFile); if(up.error){notify(up.error.message,"error");return f.image_url;} return supabase.storage.from("product-images").getPublicUrl(filePath).data.publicUrl; }
-  async function save(){ if(!business||!canAdd)return; if(!editing && products.length>=plan.maxProducts){notify(`Your ${plan.label} plan product limit has been reached.`,"error");return;} if(!f.name.trim()||![f.stock,f.buy_price,f.sell_price].every(v=>Number.isFinite(Number(v))&&Number(v)>=0)||!Number.isInteger(Number(f.stock))){notify("Enter a product name, whole stock quantity and valid prices.","error");return;} const finalImageUrl=await uploadImage(); const productData={...f,stock:f.stock===""?0:Number(f.stock),buy_price:f.buy_price===""?0:Number(f.buy_price),sell_price:f.sell_price===""?0:Number(f.sell_price),image_url:finalImageUrl}; if(editing){const result=await supabase.from("products").update(productData).eq("id",editing); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Updated product",`${f.name||"Product"} was edited`); notify("Product updated.");} else {const result=await supabase.from("products").insert({...productData,user_id:user.id,business_id:business.id}); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Added product",`${f.name||"Product"} added to inventory`); notify("Product added.");} resetForm();reload(); }
-  async function del(id){if(!canDelete)return; if(!window.confirm("Delete this record? This cannot be undone."))return; const result=await supabase.from("products").delete().eq("id",id).eq("business_id",business.id); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Deleted product",`Product ${id} was deleted`); notify("Product deleted."); reload();}
-  async function adjustStock(product,amount){ if(!canEdit)return; const nextStock=Math.max(0,Number(product.stock||0)+amount); const result=await supabase.from("products").update({stock:nextStock}).eq("id",product.id); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Updated Inventory",`${product.name} inventory changed to ${nextStock}`); notify("Inventory updated."); reload();}
-  return <><Header title="Inventory" note={canAdd?"Add products, upload photos, scan/search SKUs, and adjust inventory quickly.":"Read-only access."}/>{canAdd&&<section className="card form"><input placeholder="Product name" value={f.name} onChange={e=>setF({...f,name:e.target.value})}/><input placeholder="SKU / Barcode" value={f.sku} onChange={e=>setF({...f,sku:e.target.value})}/><input type="number" placeholder="Quantity" value={f.stock} onChange={e=>setF({...f,stock:e.target.value})}/><input type="number" placeholder="Buy price" value={f.buy_price} onChange={e=>setF({...f,buy_price:e.target.value})}/><input type="number" placeholder="Sell price" value={f.sell_price} onChange={e=>setF({...f,sell_price:e.target.value})}/><input placeholder="Supplier" value={f.supplier} onChange={e=>setF({...f,supplier:e.target.value})}/><input type="file" accept="image/*" onChange={e=>setImageFile(e.target.files?.[0]||null)}/>{imageFile&&<p>Selected image: {imageFile.name}</p>}<button onClick={save}><PlusCircle size={16}/>{editing?"Save product":"Add product"}</button>{editing&&<button className="secondary" onClick={resetForm}>Cancel edit</button>}</section>}<section className="table-toolbar"><div className="searchbox"><Search size={16}/><input placeholder="Search products, SKU, supplier..." value={search} onChange={e=>setSearch(e.target.value)}/></div><div className="searchbox"><PackageSearch size={16}/><input placeholder="Quick SKU/barcode lookup..." value={quickSku} onChange={e=>setQuickSku(e.target.value)}/></div></section>{cameraOpen && <section className="card camera-card"><h2>Scan Barcode</h2><video id="barcode-video" playsInline muted></video><button className="danger" onClick={stopCamera}>Stop Camera</button></section>}
+  const [saving,savingNow]=useState(false);async function save(){if(saving)return;savingNow(true);try{await saveOnce()}catch{notify("Could not confirm save. Refresh before retrying.","error")}finally{savingNow(false)}} async function saveOnce(){ if(!business||!canAdd)return; if(!editing && products.length>=plan.maxProducts){notify(`Your ${plan.label} plan product limit has been reached.`,"error");return;} if(!f.name.trim()||![f.stock,f.buy_price,f.sell_price].every(v=>Number.isFinite(Number(v))&&Number(v)>=0)||!Number.isInteger(Number(f.stock))){notify("Enter a product name, whole stock quantity and valid prices.","error");return;} const finalImageUrl=await uploadImage(); const productData={...f,stock:f.stock===""?0:Number(f.stock),buy_price:f.buy_price===""?0:Number(f.buy_price),sell_price:f.sell_price===""?0:Number(f.sell_price),image_url:finalImageUrl}; if(editing){delete productData.stock;const result=await supabase.from("products").update(productData).eq("business_id",business.id).eq("id",editing); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Updated product",`${f.name||"Product"} was edited`); notify("Product updated.");} else {const result=await supabase.from("products").insert({...productData,user_id:user.id,business_id:business.id}); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Added product",`${f.name||"Product"} added to inventory`); notify("Product added.");} resetForm();reload(); }
+  async function del(id){if(!canDelete)return; if(orders.some(o=>o.pp_product_id===id))return notify("This product is linked to sales. Keep it for stock history.","error"); if(!window.confirm("Delete this record? This cannot be undone."))return; const result=await supabase.from("products").delete().eq("id",id).eq("business_id",business.id); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Deleted product",`Product ${id} was deleted`); notify("Product deleted."); reload();}
+  async function adjustStock(p,delta){if(!canEdit)return;const {error}=await supabase.rpc("pp_inventory_batch",{b:business.id,changes:[{id:p.id,stock:p.stock||0,delta}]});if(error)return notify(error.message,"error");reload()}
+  return <><Header title="Inventory" note={canAdd?"Add products, upload photos, scan/search SKUs, and adjust inventory quickly.":"Read-only access."}/>{canAdd&&<section className="card form"><input placeholder="Product name" value={f.name} onChange={e=>setF({...f,name:e.target.value})}/><input placeholder="Category" value={f.pp_category||""} onChange={e=>setF({...f,pp_category:e.target.value})}/><button className="secondary" onClick={scanWithCamera}><Barcode size={16}/>Scan barcode</button><input placeholder="SKU / Barcode" value={f.sku} onChange={e=>setF({...f,sku:e.target.value})}/><input type="number" disabled={!!editing} title="Use product details to adjust stock" placeholder="Quantity" value={f.stock} onChange={e=>setF({...f,stock:e.target.value})}/><input type="number" placeholder="Buy price" value={f.buy_price} onChange={e=>setF({...f,buy_price:e.target.value})}/><input type="number" placeholder="Sell price" value={f.sell_price} onChange={e=>setF({...f,sell_price:e.target.value})}/><input placeholder="Supplier" value={f.supplier} onChange={e=>setF({...f,supplier:e.target.value})}/><input type="file" accept="image/*" onChange={e=>setImageFile(e.target.files?.[0]||null)}/>{imageFile&&<p>Selected image: {imageFile.name}</p>}<button disabled={saving} onClick={save}><PlusCircle size={16}/>{editing?"Save product":"Add product"}</button>{editing&&<button className="secondary" onClick={resetForm}>Cancel edit</button>}</section>}<section className="table-toolbar"><div className="searchbox"><Search size={16}/><input placeholder="Search products, SKU, supplier..." value={search} onChange={e=>{setQuickSku("");setSearch(e.target.value)}}/></div><div className="searchbox"><PackageSearch size={16}/><input placeholder="Quick SKU/barcode lookup..." value={quickSku} onChange={e=>{setSearch("");setQuickSku(e.target.value)}}/></div></section>{cameraOpen && <section className="card camera-card"><h2>Scan Barcode</h2><video id="barcode-video" playsInline muted></video><button className="danger" onClick={stopCamera}>Stop Camera</button></section>}
 
-      <ProductTable products={filteredProducts} currency={business.currency} onEdit={canEdit?startEdit:null} onDelete={canDelete?del:null} onInventory={canEdit?adjustStock:null}/><section className="card table-card"><h2>Inventory Movement History</h2>{stockMovements?.length ? <table><thead><tr><th>Product</th><th>Change</th><th>New Quantity</th><th>Reason</th><th>Date</th></tr></thead><tbody>{stockMovements.map(m=><tr key={m.id}><td>{m.product_name}</td><td>{m.change_amount}</td><td>{m.new_stock}</td><td>{m.reason}</td><td>{new Date(m.created_at).toLocaleString()}</td></tr>)}</tbody></table> : <p>No inventory movements yet.</p>}</section></>;
+      <InventoryView notify={notify} reload={reload} business={business} stockMovements={stockMovements} products={filteredProducts.filter(p=>!focusId||p.id===focusId)} currency={business.currency} onEdit={canEdit?startEdit:null} onDelete={canDelete?del:null} onInventory={canEdit?adjustStock:null}/><section className="card table-card"><h2>Inventory Movement History</h2>{stockMovements?.length ? <table><thead><tr><th>Product</th><th>Change</th><th>New Quantity</th><th>Reason</th><th>Date</th></tr></thead><tbody>{stockMovements.map(m=><tr key={m.id}><td>{m.product_name}</td><td>{m.change_amount}</td><td>{m.new_stock}</td><td>{m.reason}</td><td>{new Date(m.created_at).toLocaleString()}</td></tr>)}</tbody></table> : <p>No inventory movements yet.</p>}</section></>;
 }
 
-function ProductTable({products,currency,onEdit,onDelete,onInventory}){ return <section className="card table-card"><table><thead><tr><th>Image</th><th>Name</th><th>SKU</th><th>Inventory</th><th>Buy</th><th>Sell</th><th>Profit</th><th>Margin</th><th>Supplier</th>{(onEdit||onDelete||onInventory)&&<th>Actions</th>}</tr></thead><tbody>{products.map(p=>{const profit=Number(p.sell_price||0)-Number(p.buy_price||0);const margin=Number(p.sell_price||0)>0?((profit/Number(p.sell_price))*100).toFixed(1):"0.0";const stock=Number(p.stock||0);return <tr key={p.id}><td>{p.image_url?<img className="thumb" src={p.image_url} alt={p.name}/>:<span className="empty-thumb">—</span>}</td><td><strong>{p.name}</strong></td><td>{p.sku}</td><td><span className={stock<=0?"stock out":stock<=3?"stock low":"stock ok"}>{stock<=0?"Out":stock<=3?`Low: ${stock}`:stock}</span></td><td>{money(p.buy_price,currency)}</td><td>{money(p.sell_price,currency)}</td><td>{money(profit,currency)}</td><td>{margin}%</td><td>{p.supplier}</td>{(onEdit||onDelete||onInventory)&&<td className="actions">{onInventory&&<><button className="mini" onClick={()=>onInventory(p,-1)}><Minus size={14}/></button><button className="mini" onClick={()=>onInventory(p,1)}><Plus size={14}/></button></>}{onEdit&&<button className="secondary" onClick={()=>onEdit(p)}>Edit</button>}{onDelete&&<button className="danger" onClick={()=>onDelete(p.id)}><Trash2 size={14}/>Delete</button>}</td>}</tr>;})}</tbody></table></section>; }
+function InventoryView({products,stockMovements=[],currency,onEdit,onDelete,onInventory,business,notify,reload}){
+ const [grid,view]=useState(false),[filter,stock]=useState("All stock"),[cat,category]=useState(""),[sort,order]=useState("name"),[selected,pick]=useState([]),[detail,open]=useState(null),[bulk,batch]=useState(false),[busy,lock]=useState(false)
+ const rows=products.filter(p=>(!cat||p.pp_category===cat)&&(filter==="All stock"||(filter==="Low"?p.stock>0&&p.stock<=3:filter==="Out"?p.stock<=0:p.stock>3))).sort((a,b)=>String(a[sort]??"").localeCompare(String(b[sort]??""),undefined,{numeric:true}))
+ const chosen=rows.filter(p=>selected.includes(p.id))
+ async function apply(e){
+  e.preventDefault()
+  const {price,delta,category}=Object.fromEntries(new FormData(e.currentTarget))
+  if(!price&&!delta&&!category.trim())return
+  if(!confirm("Apply these changes to "+chosen.length+" visible products?"))return
+  lock(true)
+  try{const {error}=await supabase.rpc("pp_inventory_batch",{b:business.id,changes:chosen.map(p=>({id:p.id,stock:p.stock||0,delta:+delta,price:price||null,category:category.trim()||null}))});if(error)throw error;batch(false);pick([]);reload()}catch(e){notify(e.message,"error")}finally{lock(false)}
+ }
+ const photo=p=>p.image_url?<img className="thumb" src={p.image_url} alt=""/>:<Boxes size={25}/>
+ const choose=p=>onEdit&&<input aria-label={"Select "+p.name} type="checkbox" checked={selected.includes(p.id)} onChange={e=>pick(e.target.checked?[...selected,p.id]:selected.filter(id=>id!==p.id))}/>
+ return <><div className="tools"><select aria-label="Stock level" value={filter} onChange={e=>stock(e.target.value)}>{["All stock","Low","Out","In stock"].map(k=><option key={k}>{k}</option>)}</select>
+ <select aria-label="Category" value={cat} onChange={e=>category(e.target.value)}><option value="">All categories</option>{[...new Set(products.map(p=>p.pp_category).filter(Boolean))].map(k=><option key={k}>{k}</option>)}</select>
+ <select aria-label="Sort inventory" value={sort} onChange={e=>order(e.target.value)}>{["name","sku","stock","buy_price","sell_price","supplier"].map(k=><option key={k} value={k}>Sort by {k.replace("_"," ")}</option>)}</select>
+ <button className="secondary" onClick={()=>view(!grid)}>{grid?"List view":"Grid view"}</button>
+ {onEdit&&rows.length>0&&<><button className="secondary" onClick={()=>pick(chosen.length===rows.length?[]:rows.map(p=>p.id))}>{chosen.length===rows.length?"Clear selection":"Select visible"}</button><button disabled={!chosen.length} onClick={()=>batch(true)}>Bulk edit ({chosen.length})</button></>}</div>
+ {bulk&&<Modal title="Bulk edit" close={()=>batch(false)}><form className="fields" onSubmit={apply}><p>Leave fields blank to keep their values.</p><label>Set category<input name="category"/></label><label>Set price<input type="number" min="0" step=".01" name="price"/></label><label>Add or remove units<input type="number" step="1" name="delta"/></label><button disabled={busy}>Review changes</button></form></Modal>}
+ {!rows.length?<section className="card pp-empty">No matching products.</section>:grid?<div className="catalogue-grid">{rows.map(p=><section className="catalogue-card" key={p.id}>{choose(p)}{photo(p)}<h3>{p.name}</h3><p>{money(p.sell_price,currency)}</p><button className="secondary" onClick={()=>open(p)}>{p.stock} left · Details</button></section>)}</div>:<section className="card table-card"><table><thead><tr>{["Product","SKU","Stock","Buy","Sell","Unit profit","Margin","Supplier",""].map(k=><th key={k}>{k}</th>)}</tr></thead><tbody>{rows.map(p=><tr key={p.id}><td><div className="tools">{choose(p)}{photo(p)}<button className="plain" onClick={()=>open(p)}>{p.name}</button></div></td><td>{p.sku}</td><td><span className={"stock "+(p.stock<=0?"out":p.stock<=3?"low":"ok")}>{p.stock||0}</span></td><td>{money(p.buy_price,currency)}</td><td>{money(p.sell_price,currency)}</td><td>{money(p.sell_price-p.buy_price,currency)}</td><td>{p.sell_price>0?((1-p.buy_price/p.sell_price)*100).toFixed(1)+"%":"—"}</td><td>{p.supplier}</td><td><button className="secondary" onClick={()=>open(p)}>Details</button></td></tr>)}</tbody></table></section>}
+ {detail&&<Modal title={detail.name} close={()=>open(null)}>{photo(detail)}<p>{detail.sku} · {detail.pp_category||"Uncategorised"} · {detail.supplier}</p><b>{money(detail.sell_price,currency)} · {detail.stock} units left</b><div className="tools">{onInventory&&[-1,1].map(n=><button key={n} disabled={busy||detail.stock+n<0} onClick={()=>{open(null);onInventory(detail,n)}}>{n>0?"+1":"−1"}</button>)}{onEdit&&<button onClick={()=>{open(null);onEdit(detail);smoothScrollTop()}}>Edit</button>}{onDelete&&<button className="danger" onClick={()=>{open(null);onDelete(detail.id)}}>Delete</button>}</div><h3>Recent movements</h3>{stockMovements.filter(m=>m.product_id===detail.id).map(m=><div className="row" key={m.id}>{m.reason}<b>{m.change_amount} → {m.new_stock}</b></div>)}</Modal>}</>
+}
+
 function EditableTable({rows,cols,onEdit,onDelete}){
   const [query,setQuery]=useState("");
   const [sort,setSort]=useState({column:"",descending:false});
@@ -798,20 +733,20 @@ function EditableTable({rows,cols,onEdit,onDelete}){
     return result;
   },[rows,cols,query,sort]);
   return <section className="card table-card"><div className="pp-table-head"><div><h2>Records</h2><small>{filtered.length} of {rows.length}</small></div><div className="searchbox"><Search size={16}/><input aria-label="Search records" placeholder="Search records…" value={query} onChange={e=>setQuery(e.target.value)}/></div></div>
-  {!filtered.length?<div className="pp-empty"><Clipboard size={26}/><b>{rows.length?"No matching records":"No records yet"}</b><span>{rows.length?"Try a different search.":"New records will appear here."}</span></div>:<table><thead><tr>{cols.map(c=><th key={c}><button className="pp-sort" onClick={()=>setSort(s=>({column:c,descending:s.column===c?!s.descending:false}))}>{c.replaceAll("_"," ")} {sort.column===c?(sort.descending?"↓":"↑"):""}</button></th>)}{(onEdit||onDelete)&&<th>Actions</th>}</tr></thead><tbody>{filtered.map(r=><tr key={r.id}>{cols.map(c=><td key={c}>{String(r[c]??"")}</td>)}{(onEdit||onDelete)&&<td className="actions">{onEdit&&<button className="secondary" onClick={()=>onEdit(r)}>Edit</button>}{onDelete&&<button className="danger" onClick={()=>onDelete(r.id)}><Trash2 size={14}/>Delete</button>}</td>}</tr>)}</tbody></table>}</section>;
+  {!filtered.length?<div className="pp-empty"><Clipboard size={26}/><b>{rows.length?"No matching records":"No records yet"}</b><span>{rows.length?"Try a different search.":"New records will appear here."}</span></div>:<table><thead><tr>{cols.map(c=><th key={c}><button className="pp-sort" onClick={()=>setSort(s=>({column:c,descending:s.column===c?!s.descending:false}))}>{c.replace(/^pp_/,"").replaceAll("_"," ")} {sort.column===c?(sort.descending?"↓":"↑"):""}</button></th>)}{(onEdit||onDelete)&&<th>Actions</th>}</tr></thead><tbody>{filtered.map(r=><tr key={r.id}>{cols.map(c=><td key={c}>{String(r[c]??"—")}</td>)}{(onEdit||onDelete)&&<td className="actions">{onEdit&&<button className="secondary" onClick={()=>onEdit(r)}>Edit</button>}{onDelete&&<button className="danger" onClick={()=>onDelete(r.id)}><Trash2 size={14}/>Delete</button>}</td>}</tr>)}</tbody></table>}</section>;
 }
 
-function Customers({user,business,myRole,customers,orders,reload,writeActivity,notify,plan}){
+function Customers({setPage,user,business,myRole,customers,orders,reload,writeActivity,notify,plan}){
   const [f,setF]=useState({name:"",email:"",phone:"",notes:""}), canAdd=canAddRole(myRole);
   async function addCustomer(){ if(!plan.customers){notify("Customer tracking is a Pro feature.","error");return;} if(!canAdd)return; const result=await supabase.from("customers").insert({...f,business_id:business.id,user_id:user.id}); if(result.error){notify(result.error.message,"error");return;} await writeActivity("Added customer",`${f.name||f.email} was added`); notify("Customer added."); setF({name:"",email:"",phone:"",notes:""}); reload(); }
-  return <><Header title="Customers" note={plan.customers?"Track buyers, repeat customers, and customer sales history.":"Upgrade to Pro to track customers."}/>{!plan.customers&&<UpgradeCard setPage={()=>{}}/>}{plan.customers&&canAdd&&<section className="card form"><input placeholder="Name" value={f.name} onChange={e=>setF({...f,name:e.target.value})}/><input placeholder="Email" value={f.email} onChange={e=>setF({...f,email:e.target.value})}/><input placeholder="Phone" value={f.phone} onChange={e=>setF({...f,phone:e.target.value})}/><input placeholder="Notes" value={f.notes} onChange={e=>setF({...f,notes:e.target.value})}/><button onClick={addCustomer}>Add customer</button></section>}<section className="card"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Orders</th><th>Notes</th></tr></thead><tbody>{customers.map(c=>{const count=orders.filter(o=>String(o.customer_email||"").toLowerCase()===String(c.email||"").toLowerCase()).length;return <tr key={c.id}><td>{c.name}</td><td>{c.email}</td><td>{c.phone}</td><td>{count}</td><td>{c.notes}</td></tr>;})}</tbody></table></section></>;
+  return <><Header title="Customers" note={plan.customers?"Track buyers, repeat customers, and customer sales history.":"Upgrade to Pro to track customers."}/>{!plan.customers&&<UpgradeCard setPage={setPage}/>}{plan.customers&&canAdd&&<section className="card form"><input placeholder="Name" value={f.name} onChange={e=>setF({...f,name:e.target.value})}/><input placeholder="Email" value={f.email} onChange={e=>setF({...f,email:e.target.value})}/><input placeholder="Phone" value={f.phone} onChange={e=>setF({...f,phone:e.target.value})}/><input placeholder="Notes" value={f.notes} onChange={e=>setF({...f,notes:e.target.value})}/><button onClick={addCustomer}>Add customer</button></section>}<section className="card"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Orders</th><th>Notes</th></tr></thead><tbody>{customers.map(c=>{const count=orders.filter(o=>String(o.customer_email||"").toLowerCase()===String(c.email||"").toLowerCase()).length;return <tr key={c.id}><td>{c.name}</td><td>{c.email}</td><td>{c.phone}</td><td>{count}</td><td>{c.notes}</td></tr>;})}</tbody></table></section></>;
 }
 
 function Analytics({products,orders,stats,business,plan,setPage}){
   if(!plan.analytics) return <><Header title="Analytics" note="Advanced analytics are included in Pro and Business."/><UpgradeCard setPage={setPage}/></>;
-  const bestProducts=Object.values(orders.reduce((m,o)=>{const k=o.product||"Unknown";m[k]??={name:k,quantity:0,revenue:0};m[k].quantity+=Number(o.quantity||0);m[k].revenue+=Number(o.sale_price||0);return m;},{})).sort((a,b)=>b.revenue-a.revenue).slice(0,5);
+  const bestProducts=Object.values(orders.reduce((m,o)=>{const k=o.product||"Unknown";m[k]??={name:k,quantity:0,revenue:0};m[k].quantity+=Number(o.quantity||0)-Number(o.pp_returned||0);m[k].revenue+=Number(o.sale_price||0)-Number(o.pp_refund||0);return m;},{})).sort((a,b)=>b.revenue-a.revenue).slice(0,5);
   const topProfitProducts=[...products].map(p=>({...p,unitProfit:Number(p.sell_price||0)-Number(p.buy_price||0)})).sort((a,b)=>b.unitProfit-a.unitProfit).slice(0,5);
-  return <><Header title="Analytics" note="See best sellers, profit margins, and business performance."/><div className="grid"><Stat label="Net Profit" value={money(stats.profit,business.currency)}/><Stat label="Profit Margin" value={`${stats.margin.toFixed(1)}%`}/><Stat label="Average Order" value={money(stats.averageOrder,business.currency)}/><Stat label="Inventory Value" value={money(stats.inventoryValue,business.currency)}/></div><section className="card"><h2>Best-selling products</h2>{bestProducts.length===0?<p>No sales yet.</p>:<table><thead><tr><th>Product</th><th>Qty sold</th><th>Revenue</th></tr></thead><tbody>{bestProducts.map(p=><tr key={p.name}><td>{p.name}</td><td>{p.quantity}</td><td>{money(p.revenue,business.currency)}</td></tr>)}</tbody></table>}</section><section className="card"><h2>Highest unit profit</h2>{topProfitProducts.length===0?<p>No products yet.</p>:<table><thead><tr><th>Product</th><th>Buy</th><th>Sell</th><th>Unit profit</th></tr></thead><tbody>{topProfitProducts.map(p=><tr key={p.id}><td>{p.name}</td><td>{money(p.buy_price,business.currency)}</td><td>{money(p.sell_price,business.currency)}</td><td>{money(p.unitProfit,business.currency)}</td></tr>)}</tbody></table>}</section></>;
+  return <><Header title="Analytics" note={stats.missing?"Provisional figures. Review sales with missing unit costs.":"Best sellers and margins across all recorded dates."}/><div className="grid"><Stat label="Net Profit" value={money(stats.profit,business.currency)}/><Stat label="Profit Margin" value={`${stats.margin.toFixed(1)}%`}/><Stat label="Average Order" value={money(stats.averageOrder,business.currency)}/><Stat label="Inventory Value" value={money(stats.inventoryValue,business.currency)}/></div><section className="card"><h2>Best-selling products</h2>{bestProducts.length===0?<p>No sales yet.</p>:<table><thead><tr><th>Product</th><th>Qty sold</th><th>Revenue</th></tr></thead><tbody>{bestProducts.map(p=><tr key={p.name}><td>{p.name}</td><td>{p.quantity}</td><td>{money(p.revenue,business.currency)}</td></tr>)}</tbody></table>}</section><section className="card"><h2>Highest unit profit</h2>{topProfitProducts.length===0?<p>No products yet.</p>:<table><thead><tr><th>Product</th><th>Buy</th><th>Sell</th><th>Unit profit</th></tr></thead><tbody>{topProfitProducts.map(p=><tr key={p.id}><td>{p.name}</td><td>{money(p.buy_price,business.currency)}</td><td>{money(p.sell_price,business.currency)}</td><td>{money(p.unitProfit,business.currency)}</td></tr>)}</tbody></table>}</section></>;
 }
 
 function UpgradeCard({setPage}){ return <section className="card plan-card"><h2>Upgrade to unlock this feature</h2><p>Advanced analytics, customer tracking, PDF reports, higher limits, and more team capacity are included in paid plans.</p><button onClick={()=>setPage("billing")}>View plans</button></section>; }
@@ -982,7 +917,7 @@ function Integrations({business,products=[],orders=[],integrationConnections=[],
 
   return (
     <>
-      <Header title="Integrations" note="Connect sales channels and export marketplace-ready files."/>
+      <Header title="Integrations" note="Manual exports and seller links. A saved connection does not sync sales automatically."/>
       {!hasAccess && <section className="card integration-lock"><Lock size={22}/><div><h2>Marketplace integrations are included with Pro</h2><p>Upgrade to Pro or Business to use eBay, Vinted, and Shopify workflows.</p></div><button onClick={()=>setPage("billing")}>View Plans</button></section>}
       <section className="integration-grid polished-integrations">
         {platforms.map(p=>(
@@ -991,7 +926,7 @@ function Integrations({business,products=[],orders=[],integrationConnections=[],
             {p.id==="shopify" && <input placeholder="yourstore.myshopify.com" value={shopifyStore} onChange={e=>setShopifyStore(e.target.value)} disabled={!hasAccess}/>}
             <div className="actions pro-actions">
               <button onClick={()=>openSetup(p.id)} disabled={!hasAccess}><ExternalLink size={16}/>Open Setup</button>
-              <button className="secondary" onClick={()=>saveConnection(p.id,{mode:"manual_verified",connected_from:"ProfitsPilot"})} disabled={!hasAccess}><CheckCircle2 size={16}/>Mark Connected</button>
+              <button className="secondary" onClick={()=>saveConnection(p.id,{mode:"manual_verified",connected_from:"ProfitsPilot"})} disabled={!hasAccess}><CheckCircle2 size={16}/>Mark as set up</button>
               <button className="secondary" onClick={()=>exportProducts(p.id)} disabled={!hasAccess}>Export Products</button>
               <button className="secondary" onClick={()=>exportOrders(p.id)} disabled={!hasAccess}>Export Orders</button>
               {connected(p.id) && <button className="danger" onClick={()=>disconnect(p.id)}>Disconnect</button>}
@@ -1065,14 +1000,14 @@ function HelpCenter(){
 
 function FounderDashboard({products=[],orders=[],costs=[],customers=[],suppliers=[],business,paymentRequests=[]}){
   const pending = paymentRequests.filter(p=>p.status==="pending").length;
-  const revenue = orders.reduce((s,o)=>s+Number(o.sale_price||0),0);
-  const totalCosts = costs.reduce((s,c)=>s+Number(c.amount||0),0);
+  const revenue = figures(orders,costs).revenue;
+  const totalCosts = figures(orders,costs).costTotal;
   return <><Header title="Founder Dashboard" note="Private overview for platform ownership and growth."/><div className="grid kpi-grid"><Stat label="Revenue Tracked" value={money(revenue,business?.currency)} trend="Across current workspace"/><Stat label="Costs Tracked" value={money(totalCosts,business?.currency)} trend="Across current workspace"/><Stat label="Products" value={products.length} trend="Managed products"/><Stat label="Pending Payments" value={pending} trend="Manual requests"/></div><section className="card"><h2>Founder Checklist</h2><div className="checklist"><span><BadgeCheck size={16}/> Domain connected</span><span><BadgeCheck size={16}/> OpenAI AI Coach connected</span><span><BadgeCheck size={16}/> Manual payments enabled</span><span><Target size={16}/> Next: real marketplace OAuth integrations</span></div></section></>;
 }
 
 function GoalTracker({stats,business}){
-  const [goal,setGoal]=useState(()=>Number(localStorage.getItem("profitspilot_goal")||1000));
-  useEffect(()=>{localStorage.setItem("profitspilot_goal",String(goal||0));},[goal]);
+  const goalKey="profitspilot_goal_"+business.id;const [goal,setGoal]=useState(()=>Number(localStorage.getItem(goalKey)??localStorage.getItem("profitspilot_goal")??1000));
+  useEffect(()=>{localStorage.setItem(goalKey,String(goal||0));},[goal]);
   const progress = goal ? Math.min(100,Math.max(0,(Number(stats.profit||0)/goal)*100)) : 0;
   return <section className="card goal-card"><div className="section-head"><div><h2><Target size={18}/> Profit Goal</h2><p>Set a target and track progress.</p></div><span className="mini-label">{progress.toFixed(0)}%</span></div><input type="number" value={goal} onChange={e=>setGoal(Number(e.target.value||0))} placeholder="Profit goal"/><div className="goal-bar"><span style={{width:`${progress}%`}}></span></div><p>{money(stats.profit,business?.currency)} of {money(goal,business?.currency)}</p></section>;
 }
@@ -1085,7 +1020,7 @@ function OnboardingChecklist({setPage}){
 function Billing({business,myRole,notify,isFounder,paymentRequests,paymentSettings,reload}){
   const pay = publicPaymentSettings(paymentSettings);
   const [selectedPlan,setSelectedPlan]=useState("pro");
-  const [method,setMethod]=useState("Bank Transfer");
+  const [method,setMethod]=useState(pay.bank_name?"Bank Transfer":"PayPal");
   const [reference,setReference]=useState("");
   const [proof,setProof]=useState("");
   const proLink=import.meta.env.VITE_STRIPE_PRO_LINK||"";
@@ -1098,10 +1033,10 @@ function Billing({business,myRole,notify,isFounder,paymentRequests,paymentSettin
     if(myRole!=="owner"){ notify("Only the Owner can request a plan upgrade.","error"); return; }
     const result=await supabase.from("payment_requests").insert({business_id:business.id,requested_plan:selectedPlan,payment_method:method,payment_reference:reference,proof_text:proof,status:"pending"});
     if(result.error){ notify(result.error.message,"error"); return; }
-    notify("Payment request submitted. Approve it manually in Supabase after checking payment.");
+    notify("Payment request submitted for review.");
     setReference(""); setProof(""); reload?.();
   }
-  return <><Header title="Plans" note={isFounder ? "You have Founder Access. All premium features are unlocked." : "Upgrade ProfitsPilot with paid or manual plans."}/>{isFounder&&<section className="card plan-card active-plan"><h2><ShieldCheck size={18}/> Founder Access</h2><p>You have the Business plan unlocked for free because this account is the founder account.</p></section>}<PricingCards onPro={()=>go(proLink)} onBusiness={()=>go(businessLink)} currentPlan={isFounder ? "business" : (business.plan||"free")}/>{myRole!=="owner"&&<p className="error">Only the Owner should manage billing.</p>}<section className="card payment-details-card"><h2><Banknote size={18}/> How To Pay</h2><p>Pay using one of the methods below, then submit your payment reference.</p>{pay.paypal_email&&<div className="payment-box"><b>PayPal</b><p>{pay.paypal_email}</p></div>}{pay.paypal_link&&<div className="payment-box"><b>PayPal Link</b><p>{pay.paypal_link}</p></div>}{pay.bank_name&&<div className="payment-box"><b>Bank Transfer</b><p>Account Name: {pay.account_name}</p><p>Bank: {pay.bank_name}</p><p>Sort Code: {pay.sort_code}</p><p>Account Number: {pay.account_number}</p><p>Use your business name as the reference.</p></div>}{false&&<p className="error">Payment details are available below.</p>}</section><section className="card"><h2><CreditCard size={18}/> Manual Payment Request</h2><p>Use this for PayPal or bank transfer. The customer pays, submits a reference, then you manually approve the plan in Supabase.</p><div className="form"><select value={selectedPlan} onChange={e=>setSelectedPlan(e.target.value)}><option value="pro">Pro</option><option value="business">Business</option></select><select value={method} onChange={e=>setMethod(e.target.value)}><option>Bank Transfer</option><option>PayPal</option><option>Cash / Other</option></select><input placeholder="Payment reference" value={reference} onChange={e=>setReference(e.target.value)}/><input placeholder="Proof / note" value={proof} onChange={e=>setProof(e.target.value)}/><button onClick={submitManualRequest}>Submit Request</button></div></section><section className="card"><h2>Payment Requests</h2>{paymentRequests?.length?<table><thead><tr><th>Plan</th><th>Method</th><th>Reference</th><th>Status</th><th>Date</th></tr></thead><tbody>{paymentRequests.map(r=><tr key={r.id}><td>{titleCase(r.requested_plan)}</td><td>{r.payment_method}</td><td>{r.payment_reference}</td><td>{titleCase(r.status)}</td><td>{new Date(r.created_at).toLocaleString()}</td></tr>)}</tbody></table>:<p>No payment requests yet.</p>}</section><section className="card"><h2>Automatic Subscriptions</h2><p>True automatic charging needs Stripe, PayPal Business, or another provider with webhooks. This upgrade includes the manual approval workflow that works without a business payment account.</p></section></>;
+  return <><Header title="Plans" note={isFounder ? "You have Founder Access. All premium features are unlocked." : "Upgrade ProfitsPilot with paid or manual plans."}/>{isFounder&&<section className="card plan-card active-plan"><h2><ShieldCheck size={18}/> Founder Access</h2><p>You have the Business plan unlocked for free because this account is the founder account.</p></section>}<PricingCards onPro={myRole==="owner"&&proLink?()=>go(proLink):null} onBusiness={myRole==="owner"&&businessLink?()=>go(businessLink):null} currentPlan={isFounder ? "business" : (business.plan||"free")}/>{myRole!=="owner"&&<p className="error">Only the Owner should manage billing.</p>}<section className="card payment-details-card"><h2><Banknote size={18}/> Payment options</h2>{!pay.bank_name&&!pay.paypal_email&&!pay.paypal_link&&<p>Manual payments are unavailable for this workspace.</p>}{pay.paypal_email&&<div className="payment-box"><b>PayPal</b><p>{pay.paypal_email}</p></div>}{pay.paypal_link&&<div className="payment-box"><b>PayPal Link</b><p>{pay.paypal_link}</p></div>}{pay.bank_name&&<div className="payment-box"><b>Bank Transfer</b><p>Account Name: {pay.account_name}</p><p>Bank: {pay.bank_name}</p><p>Sort Code: {pay.sort_code}</p><p>Account Number: {pay.account_number}</p><p>Use your business name as the reference.</p></div>}{false&&<p className="error">Payment details are available below.</p>}</section>{myRole==="owner"&&(pay.paypal_email||pay.paypal_link||pay.bank_name)&&<section className="card"><h2><CreditCard size={18}/> Manual Payment Request</h2><p>Submit the reference after completing payment.</p><div className="form"><select value={selectedPlan} onChange={e=>setSelectedPlan(e.target.value)}><option value="pro">Pro</option><option value="business">Business</option></select><select value={method} onChange={e=>setMethod(e.target.value)}><option>Bank Transfer</option><option>PayPal</option><option>Cash / Other</option></select><input placeholder="Payment reference" value={reference} onChange={e=>setReference(e.target.value)}/><input placeholder="Proof / note" value={proof} onChange={e=>setProof(e.target.value)}/><button onClick={submitManualRequest}>Submit Request</button></div></section>}<section className="card"><h2>Payment Requests</h2>{paymentRequests?.length?<table><thead><tr><th>Plan</th><th>Method</th><th>Reference</th><th>Status</th><th>Date</th></tr></thead><tbody>{paymentRequests.map(r=><tr key={r.id}><td>{titleCase(r.requested_plan)}</td><td>{r.payment_method}</td><td>{r.payment_reference}</td><td>{titleCase(r.status)}</td><td>{new Date(r.created_at).toLocaleString()}</td></tr>)}</tbody></table>:<p>No payment requests yet.</p>}</section><section className="card"><h2>Automatic Subscriptions</h2><p>True automatic charging needs Stripe, PayPal Business, or another provider with webhooks. This upgrade includes the manual approval workflow that works without a business payment account.</p></section></>;
 }
 
 function AdminPayments({business,paymentRequests,paymentSettings,reload,notify}){
@@ -1133,6 +1068,12 @@ function AdminPayments({business,paymentRequests,paymentSettings,reload,notify})
 function PricingCards({onFree,onPro,onBusiness,currentPlan="free",publicMode=false}){ return <div className="pricing"><Plan name="Free" price="£0" active={!publicMode&&currentPlan==="free"} onClick={publicMode?onFree:undefined} actionLabel="Start free" features={["25 Products","3 Team Members","Basic Dashboard","CSV Export"]}/><Plan name="Pro" price="£4.99/mo" active={!publicMode&&currentPlan==="pro"} onClick={onPro} actionLabel={publicMode?"Get started":"Upgrade"} features={["500 Products","10 Team Members","Customer Tracking","Advanced Analytics","PDF Reports","Public Catalogue"]}/><Plan name="Business" price="£12.99/mo" active={!publicMode&&currentPlan==="business"} onClick={onBusiness} actionLabel={publicMode?"Get started":"Upgrade"} features={["Unlimited Products","Unlimited Team","Advanced Reports","Priority Features","Custom Branding"]}/></div>; }
 function Plan({name,price,features,onClick,active,actionLabel="Upgrade"}){ return <section className={`card plan-card ${active?"active-plan":""}`}><h2>{name}</h2><h1>{price}</h1>{active&&<p className="success">Current Plan</p>}<ul>{features.map(f=><li key={f}>{f}</li>)}</ul>{onClick&&<button onClick={onClick}>{actionLabel}</button>}</section>; }
 
-function Reports({orders,costs,products,stats,business,notify,plan,setPage}){ if(!plan.pdf) return <><Header title="Reports" note="CSV is available. PDF reports are included in Pro."/><section className="card form"><button onClick={exportCSV}><Download size={16}/>Export CSV</button><button onClick={()=>setPage("billing")}>Upgrade for PDF</button></section></>; function exportCSV(){const lines=["Type,Date,Name,Website/Platform,Qty/Category,Amount,Fees,Shipping"];orders.forEach(o=>lines.push(`ORDER,${o.order_date},${o.product},${o.platform},${o.quantity},${o.sale_price},${o.fees},${o.shipping}`));costs.forEach(c=>lines.push(`COST,${c.cost_date},${c.description},${c.website},${c.category},${c.amount},,`));products.forEach(p=>lines.push(`PRODUCT,,${p.name},${p.supplier},${p.stock},${p.sell_price},${p.buy_price},`));const blob=new Blob([lines.join("\n")],{type:"text/csv"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="profitspilot-report.csv";a.click();notify?.("CSV exported.");} function printReport(){window.print();notify?.("Print dialog opened.");} return <><Header title="Reports" note="Export CSV or print/save a monthly PDF report."/><div className="grid print-summary"><Stat label="Revenue" value={money(stats.revenue,business.currency)}/><Stat label="Costs" value={money(stats.costTotal,business.currency)}/><Stat label="Fees + Shipping" value={money(stats.fees,business.currency)}/><Stat label="Profit" value={money(stats.profit,business.currency)}/></div><section className="card form no-print"><button onClick={exportCSV}><Download size={16}/>Export CSV</button><button className="secondary" onClick={printReport}>Print / Save PDF</button></section><section className="card print-only"><h2>{business.name} Profit Report</h2><p>Generated on {new Date().toLocaleDateString()}</p><p>Revenue: {money(stats.revenue,business.currency)}</p><p>Costs: {money(stats.costTotal,business.currency)}</p><p>Fees + Shipping: {money(stats.fees,business.currency)}</p><p>Profit: {money(stats.profit,business.currency)}</p></section></>; }
+function Reports({orders:allOrders,costs:allCosts,products,business,notify,plan,setPage}){
+const [month,pick]=useState("")
+const orders=allOrders.filter(o=>!month||o.order_date.startsWith(month)),costs=allCosts.filter(c=>!month||c.cost_date.startsWith(month)),stats=figures(orders,costs)
+const selectMonth=<div className="tools no-print"><label>Report month <input type="month" value={month} onChange={e=>pick(e.target.value)}/></label><button className="secondary" onClick={()=>pick("")}>All time</button></div>
+if(!plan.pdf) return <><Header title="Reports" note="CSV is available. PDF reports are included in Pro."/>{selectMonth}<section className="card form"><button onClick={exportCSV}><Download size={16}/>Export CSV</button><button onClick={()=>setPage("billing")}>Upgrade for PDF</button></section></>; function exportCSV(){const lines=["Type,Date,Name,Website/Platform,Qty/Category,Amount,Fees,Shipping,Unit cost,Refund,Returned,Stock purchase"];const line=values=>lines.push(values.map(v=>{const t=String(v??"");return '"'+(/^[=+@-]/.test(t)?"'":"")+t.replaceAll('"','""')+'"'}).join(","));orders.forEach(o=>line(["ORDER",o.order_date,o.product,o.platform,o.quantity,o.sale_price,o.fees,o.shipping,o.pp_unit_cost,o.pp_refund,o.pp_returned,""]));costs.forEach(c=>line(["COST",c.cost_date,c.description,c.website,c.category,c.amount,"","","","","",c.pp_stock_purchase]));products.forEach(p=>line(["PRODUCT","",p.name,p.supplier,p.stock,p.sell_price,"","",p.buy_price,"","",""]));
+const blob=new Blob([lines.join("\n")],{type:"text/csv"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="profitspilot-report.csv";a.click();notify?.("CSV exported.");} function printReport(){window.print();notify?.("Print dialog opened.");} return <><Header title="Reports" note="Export CSV or print/save a monthly PDF report."/>{selectMonth}<div className="grid print-summary"><Stat label="Revenue" value={money(stats.revenue,business.currency)}/><Stat label="Expenses" value={money(stats.costTotal,business.currency)}/><Stat label="Fees + Shipping" value={money(stats.fees,business.currency)}/><Stat label={stats.missing?"Provisional profit":"Profit"} value={money(stats.profit,business.currency)}/></div><section className="card form no-print"><button onClick={exportCSV}><Download size={16}/>Export CSV</button><button className="secondary" onClick={printReport}>Print / Save PDF</button></section><section className="card print-only"><h2>{business.name} Profit Report</h2><p>Generated on {new Date().toLocaleDateString()}</p><p>Revenue: {money(stats.revenue,business.currency)}</p><p>Costs: {money(stats.costTotal,business.currency)}</p><p>Fees + Shipping: {money(stats.fees,business.currency)}</p><p>{month||"All time"} · Goods {money(stats.goods,business.currency)} · Refunds {money(stats.refunds,business.currency)}</p><p>{stats.missing?"Provisional profit":"Profit"} {money(stats.profit,business.currency)}</p></section></>; }
 
 createRoot(document.getElementById("root")).render(<ErrorBoundary><App/></ErrorBoundary>);
+
