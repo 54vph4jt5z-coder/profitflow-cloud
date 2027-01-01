@@ -446,3 +446,5 @@ a{color:var(--pp-accent)}h1,h2,h3{letter-spacing:-.035em;line-height:1.18}h2{fon
 
 @media(min-width:901px){.pp-hero h1{font-size:clamp(43px,4.1vw,60px)}}
 .pp-landing .pp-hero .pp-kicker{font-size:12px;color:#16725a}.pp-landing .plan-card{display:flex;flex-direction:column;align-items:flex-start}.pp-landing .plan-card ul{flex:1;padding-left:18px}.pp-landing .plan-card button{width:100%;margin-top:auto}
+
+@media screen and (max-width:900px){.pp-app .pp-sidebar{display:flex}}
